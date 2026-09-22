@@ -96,14 +96,33 @@ pub fn uninstall_context_menu() -> Result<bool, String> {
     Ok(true)
 }
 
+/// Whether the menu is registered *and* still points at this executable.
+///
+/// A plain existence check let a dead entry survive forever: after the app was
+/// reinstalled somewhere else — or after a `tauri dev` build claimed the keys —
+/// startup saw "already installed" and never repaired the broken path, so every
+/// right-click silently did nothing.
 #[cfg(target_os = "windows")]
 pub fn is_context_menu_installed() -> Result<bool, String> {
     use windows_registry::*;
     let hkcu = CURRENT_USER;
+    let Ok(exe) = std::env::current_exe() else {
+        return Ok(false);
+    };
+    let exe = exe.display().to_string();
+
     for base in VIDEO_ASSOCIATION_BASES {
         if let Ok(shell) = hkcu.open(base) {
             for key in shell.keys().map_err(|e| e.to_string())? {
-                if key.starts_with("DropCut.Compress") {
+                if !key.starts_with("DropCut.Compress") {
+                    continue;
+                }
+                let command = hkcu
+                    .open(format!("{}\\{}\\command", base, key))
+                    .ok()
+                    .and_then(|cmd| cmd.get_string("").ok())
+                    .unwrap_or_default();
+                if command.contains(&exe) {
                     return Ok(true);
                 }
             }

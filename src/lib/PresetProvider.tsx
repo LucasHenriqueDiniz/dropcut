@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
-import { DEFAULT_PRESETS, normalizePreset, type ClipPreset, type ClipPresetId } from './presets';
+import { DEFAULT_PRESETS, migratePresets, normalizePreset, type ClipPreset, type ClipPresetId } from './presets';
 import { loadPresets as loadPresetsFromRust, savePresets as savePresetsToRust } from './tauri';
 
 type PresetContextValue = {
@@ -21,7 +21,7 @@ function loadPresets() {
     if (!raw) return DEFAULT_PRESETS;
     const parsed = JSON.parse(raw) as ClipPreset[];
     if (!Array.isArray(parsed)) return DEFAULT_PRESETS;
-    return parsed.map(normalizePreset);
+    return migratePresets(parsed);
   } catch {
     return DEFAULT_PRESETS;
   }
@@ -38,7 +38,7 @@ export function PresetProvider({ children }: PropsWithChildren) {
     loadPresetsFromRust().then((rustPresets) => {
       if (cancelled) return;
       if (!hasLocalPresets && rustPresets.length > 0) {
-        setPresets(rustPresets.map(normalizePreset));
+        setPresets(migratePresets(rustPresets));
       }
       setHydrated(true);
     }).catch((error) => {

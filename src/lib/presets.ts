@@ -28,6 +28,35 @@ export const PRESETS = Object.fromEntries(DEFAULT_PRESETS.map((preset) => [prese
 
 export const createPresetId = () => `custom-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
+/**
+ * Older builds baked the size safety margin into the stored target — the
+ * built-in "10 MB" preset was saved as 9.75 and "50 MB" as 48. The margin is
+ * applied in Rust now, so those values were being discounted twice, costing
+ * quality and making the label lie.
+ *
+ * Only a value just *under* its built-in default is treated as a baked margin;
+ * a deliberately different size (an 8 MB "10 MB" preset) is left alone.
+ */
+function repairBakedMargin(preset: ClipPreset): number {
+  const builtin = PRESETS[preset.id];
+  if (!builtin || !Number.isFinite(preset.targetMiB)) return preset.targetMiB;
+  const ratio = preset.targetMiB / builtin.targetMiB;
+  return ratio >= 0.9 && ratio < 1 ? builtin.targetMiB : preset.targetMiB;
+}
+
+/**
+ * Brings a stored preset list up to date: repairs legacy targets and adds
+ * built-in presets introduced after the file was written. Without the second
+ * part, an existing user never saw the 20 MB and 500 MB defaults — and their
+ * context menu only ever offered the two presets they already had.
+ */
+export function migratePresets(stored: ClipPreset[]): ClipPreset[] {
+  const migrated = stored.map((preset) => normalizePreset({ ...preset, targetMiB: repairBakedMargin(preset) }));
+  const known = new Set(migrated.map((preset) => preset.id));
+  const missing = DEFAULT_PRESETS.filter((preset) => !known.has(preset.id));
+  return [...migrated, ...missing].sort((a, b) => a.targetMiB - b.targetMiB);
+}
+
 /** Presets saved by older versions carry quality fields that no longer exist. */
 export function normalizePreset(preset: ClipPreset): ClipPreset {
   const targetMiB = Number.isFinite(preset.targetMiB) ? Math.min(Math.max(preset.targetMiB, 1), 20000) : 10;

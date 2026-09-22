@@ -62,6 +62,12 @@ pub fn run(args: Vec<String>) {
 
                 let handle = app.app_handle().clone();
                 std::thread::spawn(move || {
+                    // Never from a debug build: `tauri dev` would point every
+                    // right-click at target\debug\dropcut.exe, which is gone
+                    // on the next rebuild, hijacking the installed app's menu.
+                    if cfg!(debug_assertions) {
+                        return;
+                    }
                     if matches!(context_menu::is_context_menu_installed(), Ok(false)) {
                         let presets = presets::load_presets(&handle);
                         let _ = context_menu::install_context_menu(&presets);
