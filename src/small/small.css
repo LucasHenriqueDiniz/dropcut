@@ -21,6 +21,9 @@
 .corner .why { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; white-space: normal; pointer-events: auto; }
 .corner.error .why { max-width: 218px; }
 .corner.done.ended h1 { font-size: 30px; }
+/* Three videos open like a fan, wider than one. */
+.corner.done.fanned.ended section { left: 200px; }
+.corner.done.fanned.ended h1 { font-size: 27px; }
 .corner.mixed.ended:not(.error) h1 { font-size: 24px; }
 .corner.mixed.ended:not(.error) section > p:not(.paste) { margin-top: 10px; }
 /* What went wrong, on the dark road, where the line of the progress was. */

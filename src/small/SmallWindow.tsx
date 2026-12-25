@@ -247,7 +247,7 @@ export function SmallWindow() {
 
   return (
     <div
-      className={`corner ${phase} ${hasEnded ? 'ended' : ''} ${bad.length > 0 ? 'mixed' : ''}`}
+      className={`corner ${phase} ${hasEnded ? 'ended' : ''} ${bad.length > 0 ? 'mixed' : ''} ${ready.length > 2 ? 'fanned' : ''}`}
       onPointerMove={(event) => {
         // Windows reports a mouse that nobody moved when the window opens under
         // it, and the window would then stay there for good.

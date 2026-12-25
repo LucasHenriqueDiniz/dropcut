@@ -204,14 +204,15 @@ for (const locale of ['en', 'pt-BR', 'es']) {
     const moments: Record<string, Item[]> = {
       reading: [item('zombie', 'encoding')],
       waiting: [item('zombie', 'queued')],
-      left: [working],
+      left: [item('zombie', 'encoding', 12)],
       adjusting: [item('zombie', 'adjusting', 97)],
       position: [...Array.from({ length: 11 }, () => done('zombie')), working, ...Array.from({ length: 12 }, () => item('zombie', 'queued'))],
       ready: [done('zombie', 16.3)],
-      'ready-big': [done('zombie', 488.8)],
+      'ready-big': [{ ...same, progress: { ...same.progress, result: { ...(same.progress.result as object), outputBytes: 488.8 * MIB, targetBytes: 500 * MIB } } }],
       'not-copied': [{ ...same, progress: { ...same.progress, result: { ...(same.progress.result as object), copied: false } } }],
       fits: [{ ...same, progress: { ...same.progress, result: { ...(same.progress.result as object), untouched: true } } }],
       many: Array.from({ length: 24 }, () => done('zombie')),
+      'many-mixed': [...Array.from({ length: 12 }, () => done('zombie')), failed('zombie')],
       mixed: [done('one'), done('two'), failed(LONG)],
       over: [done('zombie', 21.13)],
       cancelled: [item('zombie', 'cancelled')],
@@ -219,8 +220,9 @@ for (const locale of ['en', 'pt-BR', 'es']) {
     };
     const wrong: string[] = [];
     for (const [name, items] of Object.entries(moments)) {
-      const { page } = await open([working], locale);
+      const { page } = await open([name === 'left' ? item('zombie', 'encoding', 8) : working], locale);
       await page.clock.runFor(4000);
+      if (name === 'left') { await tell(page, [item('zombie', 'encoding', 8)]); await page.clock.fastForward(90_000); }
       await tell(page, items);
       await page.clock.runFor(name === 'cancelled' ? 0 : 1000);
       // The words come in with an animation, which the clock of the test does not move.
