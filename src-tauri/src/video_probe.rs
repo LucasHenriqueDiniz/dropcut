@@ -7,7 +7,7 @@ use tokio::process::Command;
 use tokio::time::{timeout, Duration};
 
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x08000000;
+use crate::ffmpeg::CREATE_NO_WINDOW;
 /// Same list as `src/lib/videoFiles.ts`; a test keeps the two equal.
 const ACCEPTED_VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "mov", "mkv", "webm", "avi", "wmv", "m4v", "mpg", "mpeg", "ts", "mts", "m2ts", "flv",

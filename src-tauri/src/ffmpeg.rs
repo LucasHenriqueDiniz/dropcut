@@ -6,8 +6,17 @@ use std::sync::OnceLock;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
+/// Without it every FFmpeg would flash a black console window.
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x08000000;
+pub const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+/// For the long work. An export uses every core, and at the normal priority it
+/// fought the game or the call that was open. One step below, it still takes all
+/// that is free and gives way to whatever the person is doing.
+#[cfg(windows)]
+pub const IN_THE_BACKGROUND: u32 = CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS;
+#[cfg(windows)]
+const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x00004000;
 
 const TARGET_TRIPLE: &str = "x86_64-pc-windows-msvc";
 

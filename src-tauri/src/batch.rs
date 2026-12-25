@@ -1,0 +1,288 @@
+//! The right-click path: one process, one small window, one export after the other.
+
+use crate::clipboard;
+use crate::errors::{DropCutError, Result};
+use crate::export_slot::ExportSlot;
+use crate::launch::Job;
+use crate::line::{Lead, Line};
+use crate::output;
+use crate::presets;
+use crate::settings;
+use crate::video_encode::{self, EncodeRequest, ExportProgress, ExportState};
+use crate::video_probe;
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+
+const BATCH_EVENT: &str = "batch";
+
+/// One video of the small window.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub name: String,
+    pub input_bytes: u64,
+    pub progress: ExportProgress,
+}
+
+/// Everything the small window shows. It asks for this when it opens, because
+/// the first export does not wait for the window to be drawn.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub items: Vec<Item>,
+}
+
+#[derive(Default)]
+struct State {
+    jobs: Vec<Job>,
+    items: Vec<Item>,
+    /// Where the finished files are, for the clipboard.
+    outputs: Vec<PathBuf>,
+    cancelled: bool,
+    /// The window is closing. Whatever comes now is for the next process.
+    closed: bool,
+}
+
+impl State {
+    fn add(&mut self, jobs: Vec<Job>) {
+        for job in jobs {
+            let path = Path::new(&job.input);
+            self.items.push(Item {
+                name: path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+                input_bytes: std::fs::metadata(path).map_or(0, |data| data.len()),
+                progress: ExportProgress::running(
+                    // Someone who cancelled does not want the late ones either.
+                    if self.cancelled {
+                        ExportState::Cancelled
+                    } else {
+                        ExportState::Queued
+                    },
+                    0.0,
+                ),
+            });
+            self.jobs.push(job);
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Batch(Arc<Mutex<State>>);
+
+impl Batch {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Takes what other processes left, unless the window is on its way out.
+    fn collect(&self, line: &Line) -> bool {
+        // All of it under one lock: a file taken while `close` runs would be lost.
+        let mut state = self.state();
+        if state.closed {
+            return false;
+        }
+        let jobs = line.take_all();
+        let any = !jobs.is_empty();
+        state.add(jobs);
+        any
+    }
+
+    fn set(&self, index: usize, progress: ExportProgress) {
+        if let Some(item) = self.state().items.get_mut(index) {
+            item.progress = progress;
+        }
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            items: self.state().items.clone(),
+        }
+    }
+
+    /// Stops the export that is running and gives up on the ones after it.
+    pub fn cancel(&self, slot: &ExportSlot) {
+        {
+            let mut state = self.state();
+            state.cancelled = true;
+            for item in &mut state.items {
+                if item.progress.state == ExportState::Queued {
+                    item.progress = ExportProgress::running(ExportState::Cancelled, 0.0);
+                }
+            }
+        }
+        slot.cancel();
+    }
+
+    /// Whether the window may close now. After a yes, nothing more is taken.
+    pub fn close(&self) -> bool {
+        let mut state = self.state();
+        let busy = state
+            .items
+            .iter()
+            .any(|item| item.progress.state.is_running());
+        state.closed = !busy;
+        !busy
+    }
+}
+
+/// Starts working at once, and keeps an eye on the files that come later.
+pub fn start(
+    app: AppHandle,
+    batch: Batch,
+    slot: ExportSlot,
+    line: Line,
+    lead: Lead,
+    own: Vec<Job>,
+) {
+    batch.state().add(own);
+    batch.collect(&line);
+
+    std::thread::spawn({
+        let (app, batch) = (app.clone(), batch.clone());
+        move || {
+            // Kept until the process ends: there is one leader at a time.
+            let _lead = lead;
+            loop {
+                std::thread::sleep(Duration::from_millis(100));
+                if batch.collect(&line) {
+                    let _ = app.emit(BATCH_EVENT, batch.snapshot());
+                }
+            }
+        }
+    });
+
+    std::thread::spawn(move || {
+        let mut next = 0;
+        loop {
+            let job = {
+                let state = batch.state();
+                (!state.cancelled)
+                    .then(|| state.jobs.get(next).cloned())
+                    .flatten()
+            };
+            match job {
+                Some(job) => {
+                    run(&app, &batch, &slot, next, &job);
+                    next += 1;
+                }
+                None => std::thread::sleep(Duration::from_millis(100)),
+            }
+        }
+    });
+}
+
+fn run(app: &AppHandle, batch: &Batch, slot: &ExportSlot, index: usize, job: &Job) {
+    let report = |progress: ExportProgress| {
+        batch.set(index, progress);
+        let _ = app.emit(BATCH_EVENT, batch.snapshot());
+    };
+    let outcome = slot.begin().and_then(|_guard| {
+        // A cancel between two videos found nothing running.
+        if batch.state().cancelled {
+            return Err(DropCutError::Cancelled);
+        }
+        let (request, meta) = prepare(job)?;
+        let mut result = video_encode::export(app, &request, &meta, slot, &report)?;
+        if result.fits() && settings::load_settings_headless().copy_when_done {
+            let outputs = {
+                let mut state = batch.state();
+                state.outputs.push(PathBuf::from(&result.output_path));
+                state.outputs.clone()
+            };
+            // All of them, so that one Ctrl+V sends the whole selection.
+            result.copied = clipboard::copy_files(&outputs)
+                .inspect_err(|error| log::warn!("Could not copy the file: {error}"))
+                .is_ok();
+        }
+        Ok(result)
+    });
+    report(ExportProgress::finished(&outcome));
+}
+
+fn prepare(job: &Job) -> Result<(EncodeRequest, video_probe::VideoMetadata)> {
+    let input = Path::new(&job.input);
+    if !input.is_file() {
+        return Err(DropCutError::FileNotFound(job.input.clone()));
+    }
+
+    let presets = presets::load_presets_headless();
+    let settings = settings::load_settings_headless();
+    let preset = job
+        .preset_id
+        .as_ref()
+        .and_then(|id| presets.iter().find(|preset| &preset.id == id))
+        .or_else(|| presets::main_preset(&presets, &settings.menu_preset_id))
+        .ok_or_else(|| DropCutError::Message("No preset available".to_string()))?;
+
+    let runtime = tokio::runtime::Runtime::new()
+        .map_err(|e| DropCutError::Message(format!("Failed to create runtime: {e}")))?;
+    let meta = runtime.block_on(video_probe::probe_video(&job.input))?;
+
+    let output_path = output::free_output_path(
+        input,
+        preset.target_mi_b,
+        &settings.output_filename_template,
+    );
+    let request = EncodeRequest {
+        input_path: job.input.clone(),
+        output_path: output_path.to_string_lossy().to_string(),
+        target: preset.target_mi_b,
+        start_seconds: 0.0,
+        end_seconds: meta.duration_seconds,
+        format: settings.default_format,
+        keep_audio: settings.keep_audio_default,
+        keep_existing: true,
+    };
+    Ok((request, meta))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(input: &str) -> Job {
+        Job {
+            input: input.to_string(),
+            preset_id: None,
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_gone_is_named() {
+        let error = prepare(&job("no-such-video.mp4")).err().expect("missing");
+        assert_eq!(error.code(), "fileNotFound");
+    }
+
+    #[test]
+    fn the_window_stays_while_there_is_work() {
+        let batch = Batch::default();
+        batch.state().add(vec![job("a.mp4"), job("b.mp4")]);
+        assert_eq!(batch.snapshot().items[1].name, "b.mp4");
+        assert!(!batch.close());
+
+        batch.set(0, ExportProgress::running(ExportState::Encoding, 40.0));
+        assert!(!batch.close());
+        batch.cancel(&ExportSlot::default());
+        assert_eq!(
+            batch.snapshot().items[1].progress.state,
+            ExportState::Cancelled
+        );
+        batch.set(0, ExportProgress::running(ExportState::Cancelled, 0.0));
+        assert!(batch.close());
+    }
+
+    #[test]
+    fn a_closing_window_takes_no_more_files() {
+        let line = Line::of_this_user();
+        let batch = Batch::default();
+        assert!(batch.close());
+        assert!(!batch.collect(&line));
+    }
+}

@@ -1,5 +1,6 @@
 //! The entries in the right-click menu of Windows Explorer.
 
+use crate::launch::{COMPRESS_FLAG, EDIT_FLAG};
 use crate::presets::{self, ClipPreset};
 use crate::settings;
 use std::sync::Mutex;
@@ -21,39 +22,107 @@ const ASSOCIATED_TYPES: [&str; 11] = [
 /// "ClipShrink" was the name of this product before it became DropCut.
 const OWN_PREFIXES: [&str; 3] = ["DropCut.Compress", "DropCut.OpenEditor", "ClipShrink."];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One line of the menu. It either runs a command or opens another menu.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct MenuEntry {
     key: String,
     label: String,
     command: String,
+    items: Vec<MenuEntry>,
+    /// A thin line above this one.
+    separated: bool,
 }
 
-fn menu_label(locale: &str, preset: &str) -> String {
+struct Words {
+    discord: &'static str,
+    other: &'static str,
+    edit: &'static str,
+}
+
+fn words(locale: &str) -> Words {
     match locale {
-        "pt-BR" => format!("Comprimir com o DropCut ({preset})"),
-        "es" => format!("Comprimir con DropCut ({preset})"),
-        _ => format!("Compress with DropCut ({preset})"),
+        "pt-BR" => Words {
+            discord: "Comprimir para o Discord",
+            other: "Comprimir com o DropCut",
+            edit: "Abrir no editor",
+        },
+        "es" => Words {
+            discord: "Comprimir para Discord",
+            other: "Comprimir con DropCut",
+            edit: "Abrir en el editor",
+        },
+        _ => Words {
+            discord: "Compress for Discord",
+            other: "Compress with DropCut",
+            edit: "Open in the editor",
+        },
     }
-    // Explorer reads one "&" as the mark of a shortcut key and hides it.
-    .replace('&', "&&")
 }
 
-fn menu_entries(presets: &[ClipPreset], locale: &str, exe: &str) -> Vec<MenuEntry> {
-    presets
+/// Explorer reads one "&" as the mark of a shortcut key and hides it.
+fn shown(label: &str) -> String {
+    label.replace('&', "&&")
+}
+
+/// Two lines: the size most people want, one click away, and everything else
+/// inside "DropCut". Four long lines side by side made people read all of them.
+///
+/// Explorer orders them by key, so the numbers in the keys are the order. The
+/// start of the two outer keys is the one the uninstaller of every version knows.
+fn menu_entries(
+    presets: &[ClipPreset],
+    main_id: &str,
+    locale: &str,
+    exe: &str,
+) -> Vec<MenuEntry> {
+    let words = words(locale);
+    let Some(main) = presets::main_preset(presets, main_id) else {
+        return Vec::new();
+    };
+    let is_discord = main.id.starts_with("discord-");
+    let verb = if is_discord {
+        words.discord
+    } else {
+        words.other
+    };
+
+    let mut items: Vec<MenuEntry> = presets
         .iter()
-        .filter(|preset| preset.visible)
-        .map(|preset| MenuEntry {
-            key: format!(
-                "DropCut.Compress.{}",
-                preset.id.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
-            ),
-            label: menu_label(locale, &preset.label),
+        .filter(|preset| preset.visible && preset.id != main.id)
+        .enumerate()
+        .map(|(index, preset)| MenuEntry {
+            key: format!("{index:02}"),
+            label: shown(&preset.label),
             command: format!(
-                "\"{exe}\" --background-compress --preset-id \"{}\" --input \"%1\"",
+                "\"{exe}\" {COMPRESS_FLAG} --preset-id \"{}\" --input \"%1\"",
                 preset.id.replace('"', "")
             ),
+            ..MenuEntry::default()
         })
-        .collect()
+        .collect();
+    items.push(MenuEntry {
+        key: "99".to_string(),
+        label: words.edit.to_string(),
+        command: format!("\"{exe}\" {EDIT_FLAG} \"%1\""),
+        separated: !items.is_empty(),
+        ..MenuEntry::default()
+    });
+
+    vec![
+        MenuEntry {
+            key: "DropCut.Compress.1".to_string(),
+            label: shown(&format!("{verb} ({})", main.label)),
+            // Only the path, the same as a file dropped on the icon.
+            command: format!("\"{exe}\" \"%1\""),
+            ..MenuEntry::default()
+        },
+        MenuEntry {
+            key: "DropCut.Compress.2".to_string(),
+            label: "DropCut".to_string(),
+            items,
+            ..MenuEntry::default()
+        },
+    ]
 }
 
 /// Makes the menu match the presets, the language and the place of this app.
@@ -71,6 +140,7 @@ pub fn refresh(app: &AppHandle) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let entries = menu_entries(
         &presets::load_presets(app),
+        &settings.menu_preset_id,
         &settings.locale,
         &exe.display().to_string(),
     );
@@ -118,14 +188,60 @@ mod registry {
             .collect()
     }
 
-    fn read(kind: &str, key: &str) -> Option<MenuEntry> {
-        let path = format!("{}\\{key}", shell_path(kind));
-        let value = |path: &str| CURRENT_USER.open(path).ok()?.get_string("").ok();
+    /// Marks a line of a submenu that has a separator above it.
+    const SEPARATOR_BEFORE: u32 = 0x20;
+
+    fn read(path: &str, key: &str) -> Option<MenuEntry> {
+        let item = CURRENT_USER.open(path).ok()?;
+        let inner = format!("{path}\\shell");
+        let mut keys: Vec<String> = CURRENT_USER
+            .open(&inner)
+            .and_then(|shell| shell.keys().map(Iterator::collect))
+            .unwrap_or_default();
+        keys.sort();
+        let items: Vec<MenuEntry> = keys
+            .iter()
+            .filter_map(|key| read(&format!("{inner}\\{key}"), key))
+            .collect();
         Some(MenuEntry {
             key: key.to_string(),
-            label: value(&path)?,
-            command: value(&format!("{path}\\command"))?,
+            label: item.get_string("MUIVerb").ok()?,
+            command: CURRENT_USER
+                .open(format!("{path}\\command"))
+                .and_then(|command| command.get_string(""))
+                .unwrap_or_default(),
+            separated: item.get_u32("CommandFlags").unwrap_or(0) & SEPARATOR_BEFORE != 0,
+            items,
         })
+    }
+
+    fn read_top(kind: &str, key: &str) -> Option<MenuEntry> {
+        read(&format!("{}\\{key}", shell_path(kind)), key)
+    }
+
+    fn write(path: &str, entry: &MenuEntry, icon: Option<&str>) -> windows_registry::Result<()> {
+        let item = CURRENT_USER.create(path)?;
+        item.set_string("MUIVerb", &entry.label)?;
+        if let Some(icon) = icon {
+            item.set_string("Icon", icon)?;
+        }
+        if entry.separated {
+            item.set_u32("CommandFlags", SEPARATOR_BEFORE)?;
+        }
+        if entry.items.is_empty() {
+            // Without this Explorer hides the line when more than 15 files are
+            // selected.
+            item.set_string("MultiSelectModel", "Player")?;
+            return CURRENT_USER
+                .create(format!("{path}\\command"))?
+                .set_string("", &entry.command);
+        }
+        // Empty on purpose: it says that the lines are in the keys below.
+        item.set_string("SubCommands", "")?;
+        for inner in &entry.items {
+            write(&format!("{path}\\shell\\{}", inner.key), inner, None)?;
+        }
+        Ok(())
     }
 
     pub fn matches(wanted: &[MenuEntry]) -> bool {
@@ -133,7 +249,7 @@ mod registry {
             own_keys(kind).len() == wanted.len()
                 && wanted
                     .iter()
-                    .all(|entry| read(kind, &entry.key).as_ref() == Some(entry))
+                    .all(|entry| read_top(kind, &entry.key).as_ref() == Some(entry))
         })
     }
 
@@ -141,7 +257,7 @@ mod registry {
         ASSOCIATED_TYPES.iter().any(|kind| {
             own_keys(kind)
                 .iter()
-                .filter_map(|key| read(kind, key))
+                .filter_map(|key| read_top(kind, key))
                 .any(|entry| entry.command.contains(exe))
         })
     }
@@ -155,15 +271,7 @@ mod registry {
             }
             for entry in entries {
                 let path = format!("{}\\{}", shell_path(kind), entry.key);
-                let write = || -> windows_registry::Result<()> {
-                    let item = CURRENT_USER.create(&path)?;
-                    item.set_string("", &entry.label)?;
-                    item.set_string("Icon", icon)?;
-                    CURRENT_USER
-                        .create(format!("{path}\\command"))?
-                        .set_string("", &entry.command)
-                };
-                write().map_err(|e| e.to_string())?;
+                write(&path, entry, Some(icon)).map_err(|e| e.to_string())?;
             }
         }
         Ok(())
@@ -183,17 +291,23 @@ mod registry {
             }
             let exe = r"C:\Program Files\DropCut\dropcut.exe";
             let mut presets = default_presets();
-            let first = menu_entries(&presets, "en", exe);
+            // What 0.2.2 left behind, on this and on every other type.
+            for kind in ASSOCIATED_TYPES {
+                let old = format!("{}\\DropCut.Compress.discord_free", shell_path(kind));
+                CURRENT_USER.create(old).expect("old entry");
+            }
+            let first = menu_entries(&presets, "discord-free-20", "en", exe);
+            assert!(!matches(&first));
             replace(&first, exe).expect("written");
             assert!(matches(&first) && points_to(exe));
 
             presets[0].visible = false;
             presets[1].label = "Trabalho".to_string();
-            let second = menu_entries(&presets, "pt-BR", exe);
+            let second = menu_entries(&presets, "discord-free-20", "pt-BR", exe);
             assert!(!matches(&second), "a change has to be noticed");
             replace(&second, exe).expect("updated");
             assert!(matches(&second));
-            assert_eq!(own_keys(".mp4").len(), 3);
+            assert_eq!(own_keys(".mp4").len(), 2);
 
             replace(&[], "").expect("removed");
             assert!(!points_to(exe));
@@ -222,23 +336,72 @@ mod registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::launch::{self, Job, Launch};
     use crate::presets::default_presets;
 
+    const EXE: &str = r"C:\DropCut\dropcut.exe";
+
     #[test]
-    fn entries_follow_the_visible_presets_and_the_language() {
-        let mut presets = default_presets();
-        presets[0].visible = false;
-        presets[1].label = "Discord & friends".to_string();
-        let entries = menu_entries(&presets, "pt-BR", r"C:\DropCut\dropcut.exe");
-        assert_eq!(entries.len(), presets.len() - 1);
-        assert_eq!(entries[0].key, "DropCut.Compress.discord_free_20");
+    fn the_discord_size_is_outside_and_the_rest_is_inside() {
+        let entries = menu_entries(&default_presets(), "discord-free-20", "pt-BR", EXE);
+        assert_eq!(entries[0].label, "Comprimir para o Discord (20 MB)");
+        assert_eq!(entries[0].command, r#""C:\DropCut\dropcut.exe" "%1""#);
+
+        let inside: Vec<&str> = entries[1].items.iter().map(|item| &*item.label).collect();
+        assert_eq!(inside, ["10 MB", "50 MB", "500 MB", "Abrir no editor"]);
         assert_eq!(
-            entries[0].label,
-            "Comprimir com o DropCut (Discord && friends)"
+            entries[1].items[1].command,
+            r#""C:\DropCut\dropcut.exe" --background-compress --preset-id "discord-nitro" --input "%1""#
         );
         assert_eq!(
-            entries[0].command,
-            r#""C:\DropCut\dropcut.exe" --background-compress --preset-id "discord-free-20" --input "%1""#
+            entries[1].items[3].command,
+            r#""C:\DropCut\dropcut.exe" --edit "%1""#
+        );
+    }
+
+    #[test]
+    fn a_size_of_the_person_is_not_called_a_discord_one() {
+        let mut presets = default_presets();
+        for preset in &mut presets {
+            preset.visible = false;
+        }
+        presets[2].id = "custom-1".to_string();
+        presets[2].label = "Mãe & pai".to_string();
+        presets[2].visible = true;
+        let entries = menu_entries(&presets, "custom-1", "es", EXE);
+        assert_eq!(entries[0].label, "Comprimir con DropCut (Mãe && pai)");
+        assert_eq!(entries[1].items.len(), 1);
+        assert!(!entries[1].items[0].separated);
+    }
+
+    /// What the menu writes is what the app reads when Explorer starts it.
+    #[test]
+    fn the_app_understands_its_own_menu() {
+        let words = |command: &str| -> Vec<String> {
+            command
+                .split('"')
+                .flat_map(|part| match part.trim() {
+                    "" => vec![],
+                    EXE | "%1" | "discord-nitro" => vec![part.to_string()],
+                    flags => flags.split(' ').map(str::to_string).collect(),
+                })
+                .collect()
+        };
+        let entries = menu_entries(&default_presets(), "discord-free-20", "en", EXE);
+        let job = |preset_id: Option<&str>| {
+            Launch::Compress(vec![Job {
+                input: "%1".to_string(),
+                preset_id: preset_id.map(str::to_string),
+            }])
+        };
+        assert_eq!(launch::read(&words(&entries[0].command)), job(None));
+        assert_eq!(
+            launch::read(&words(&entries[1].items[1].command)),
+            job(Some("discord-nitro"))
+        );
+        assert_eq!(
+            launch::read(&words(&entries[1].items[3].command)),
+            Launch::Edit("%1".to_string())
         );
     }
 

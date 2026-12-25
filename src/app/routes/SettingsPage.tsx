@@ -21,6 +21,8 @@ type AppSettings = {
   timeline_thumbnail_count: number;
   locale: string;
   check_updates: boolean;
+  copy_when_done: boolean;
+  menu_preset_id: string;
 };
 
 type HealthStatus = {
@@ -38,6 +40,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   timeline_thumbnail_count: 12,
   locale: 'en',
   check_updates: true,
+  copy_when_done: true,
+  menu_preset_id: 'discord-free-20',
 };
 
 const sectionItems = [
@@ -193,7 +197,21 @@ export function SettingsPage() {
                   <span className={`flex items-center gap-1.5 ${contextMenuInstalled ? 'text-[#4fc3a1]' : 'text-white/35'}`}>{contextMenuInstalled ? <CheckCircle2 size={13} /> : <XCircle size={13} />}{contextMenuInstalled ? t('common.installed') : t('common.notInstalled')}</span>
                 </div>
               </div>
-              <p className="mb-3 text-[11px] text-white/35">{t('settings.contextMenuDescription')}</p>
+              <p className="mb-3 text-[11px] leading-relaxed text-white/60">{t('settings.contextMenuDescription')}</p>
+              <div className="mb-3 space-y-1.5 text-[11px] text-white/60">
+                <p>{t('settings.menuPreset')}</p>
+                <Select
+                  label={t('settings.menuPreset')}
+                  value={settings.menu_preset_id}
+                  options={presets.filter((preset) => preset.visible).map((preset) => ({ value: preset.id, label: preset.label, description: preset.description }))}
+                  onChange={(menu_preset_id) => updateSettings({ menu_preset_id })}
+                />
+                <p className="text-[10px] text-white/45">{t('settings.menuPresetSubtitle')}</p>
+              </div>
+              <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
+                <div><p className="text-xs text-white">{t('settings.copyWhenDone')}</p><p className="text-[10px] text-white/45">{t('settings.copyWhenDoneSubtitle')}</p></div>
+                <Toggle label={t('settings.copyWhenDone')} checked={settings.copy_when_done} onChange={(copy_when_done) => updateSettings({ copy_when_done })} />
+              </div>
               <div className="grid gap-2 sm:grid-cols-2"><Button onClick={() => void handleContextMenu(true)} className="inline-flex items-center justify-center gap-2 bg-[#1d9e75] text-xs hover:bg-[#188866]"><FolderOpen size={14} />{t('settings.forceInstall')}</Button><Button onClick={() => void handleContextMenu(false)} variant="ghost" className="inline-flex items-center justify-center border border-white/10 bg-white/[0.04] text-xs">{t('settings.removeMenu')}</Button></div>
             </section>}
           </div>

@@ -12,7 +12,7 @@ import { type OutputFormat } from '../../lib/presets';
 import type { EncodeEstimate } from '../../lib/tauri';
 import { usePresets } from '../../lib/PresetProvider';
 import { useEditorSession } from '../../lib/EditorSessionProvider';
-import { cancelExport, estimateExport, generateVideoThumbnails, listenToExportProgress, openExportFolder, probeVideo, startEncode, suggestOutputPath } from '../../lib/tauri';
+import { cancelExport, estimateExport, generateVideoThumbnails, listenToExportProgress, openExportFolder, probeVideo, startEncode, suggestOutputPath, takeOpenedVideo } from '../../lib/tauri';
 import { AlertTriangle, FolderOpen, Loader2, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { Link } from 'react-router-dom';
@@ -400,6 +400,13 @@ export function EditorPage() {
     return () => {
       unlisten?.();
     };
+  }, []);
+
+  // "Open in the editor", in the right-click menu.
+  useEffect(() => {
+    takeOpenedVideo().then((path) => {
+      if (path) void handleSelectVideo(path);
+    }).catch(console.error);
   }, []);
 
   /**

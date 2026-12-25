@@ -55,6 +55,16 @@ pub fn default_presets() -> Vec<ClipPreset> {
     .collect()
 }
 
+/// The size of the main line of the right-click menu, and of the videos dropped on
+/// the icon. One that was hidden or deleted gives its place to the first shown.
+pub fn main_preset<'a>(presets: &'a [ClipPreset], wanted_id: &str) -> Option<&'a ClipPreset> {
+    let shown = || presets.iter().filter(|preset| preset.visible);
+    shown()
+        .find(|preset| preset.id == wanted_id)
+        .or_else(|| shown().next())
+        .or_else(|| presets.first())
+}
+
 pub fn config_dir_from_env() -> PathBuf {
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
@@ -100,4 +110,36 @@ pub fn save_presets_to_path(path: PathBuf, presets: Vec<ClipPreset>) -> Result<(
 
 pub fn save_presets(app_handle: &tauri::AppHandle, presets: Vec<ClipPreset>) -> Result<()> {
     save_presets_to_path(get_presets_path(app_handle), presets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_main_size_is_the_chosen_one_while_it_is_shown() {
+        let mut presets = default_presets();
+        let id = |presets: &[ClipPreset], wanted: &str| {
+            main_preset(presets, wanted).map(|preset| preset.id.clone())
+        };
+        assert_eq!(
+            id(&presets, "discord-nitro").as_deref(),
+            Some("discord-nitro")
+        );
+        assert_eq!(id(&presets, "gone").as_deref(), Some("discord-free"));
+
+        presets[2].visible = false;
+        assert_eq!(
+            id(&presets, "discord-nitro").as_deref(),
+            Some("discord-free")
+        );
+        for preset in &mut presets {
+            preset.visible = false;
+        }
+        assert_eq!(
+            id(&presets, "discord-nitro").as_deref(),
+            Some("discord-free")
+        );
+        assert_eq!(id(&[], ""), None);
+    }
 }

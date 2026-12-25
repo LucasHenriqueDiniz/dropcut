@@ -25,6 +25,12 @@ pub struct AppSettings {
     pub context_menu: bool,
     /// Whether to ask GitHub, once a day, if there is a newer version.
     pub check_updates: bool,
+    /// Whether a finished file goes to the clipboard, ready for Ctrl+V.
+    pub copy_when_done: bool,
+    /// The size of the main line of the right-click menu, and of the videos dropped
+    /// on the icon. Apart from `default_preset_id`, which follows whatever was
+    /// picked last in the editor: the menu must not change because of that.
+    pub menu_preset_id: String,
 }
 
 impl Default for AppSettings {
@@ -40,6 +46,8 @@ impl Default for AppSettings {
             locale: String::new(),
             context_menu: true,
             check_updates: true,
+            copy_when_done: true,
+            menu_preset_id: "discord-free-20".to_string(),
         }
     }
 }

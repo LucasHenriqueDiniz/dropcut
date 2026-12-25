@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { ExportProgress } from './exportProgress';
+import type { Batch, ExportProgress } from './exportProgress';
 import type { VideoMetadata, EncodeRequest } from './video';
 import type { ClipPreset, OutputFormat } from './presets';
 
@@ -65,8 +65,15 @@ export const estimateExport = (
     format,
   });
 
-export const startBackgroundCompress = () =>
-  invoke<void>('start_background_compress');
+/** The video "Open in the editor" was clicked on. Only the first call gets it. */
+export const takeOpenedVideo = () => invoke<string | null>('take_opened_video');
+
+export const getBatch = () => invoke<Batch>('get_batch');
+export const cancelBatch = () => invoke<void>('cancel_batch');
+/** Resolves to whether the window may close: another file may have come in. */
+export const closeBatch = () => invoke<boolean>('close_batch');
+export const listenToBatch = (callback: (batch: Batch) => void) =>
+  listen<Batch>('batch', (event) => callback(event.payload));
 
 export type AppSettings = {
   default_output: string;
@@ -78,6 +85,8 @@ export type AppSettings = {
   timeline_thumbnail_count: number;
   locale: string;
   check_updates: boolean;
+  copy_when_done: boolean;
+  menu_preset_id: string;
 };
 
 export const getSettings = () => invoke<AppSettings>('get_settings');
