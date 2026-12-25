@@ -176,3 +176,59 @@ test('news that arrive out of order do not take it back', async () => {
   await page.clock.runFor(1500);
   assert.match(await page.getByRole('status').innerText(), /Ready and copied/);
 });
+
+const ERRORS = ['fileNotFound', 'ffmpegMissing', 'probeTimeout', 'unsupportedFile', 'noVideoStream', 'unknownDuration', 'replacesSource', 'diskFull', 'folderMissing', 'writeDenied'];
+const LONG = 'um nome de vídeo bem comprido que alguém deu sem pensar';
+
+/** What is cut, leaves the window or runs into a button. A long problem may be cut on the road, where a hint has all of it. */
+function misplaced() {
+  const buttons = [...document.querySelectorAll('nav button')].map((one) => one.getBoundingClientRect());
+  return [...document.querySelectorAll<HTMLElement>('.corner h1, .corner p')].flatMap((one) => {
+    const range = document.createRange();
+    range.selectNodeContents(one);
+    const text = one.innerText;
+    const isCut = !one.matches('.road') && (one.scrollHeight > one.clientHeight + 2 || one.scrollWidth > one.clientWidth + 1);
+    const boxes = one.matches('.road') ? [] : [...range.getClientRects()];
+    return [
+      ...(isCut ? [`cut: ${text}`] : []),
+      ...(boxes.some((box) => box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight) ? [`outside: ${text}`] : []),
+      ...(boxes.some((box) => buttons.some((button) => box.right > button.left && box.left < button.right && box.bottom > button.top + 6 && box.top < button.bottom)) ? [`under a button: ${text}`] : []),
+    ];
+  });
+}
+
+for (const locale of ['en', 'pt-BR', 'es']) {
+  test(`every word fits, in ${locale}`, async () => {
+    const working = item('zombie', 'encoding', 45);
+    const same = done('zombie', 19.4);
+    const moments: Record<string, Item[]> = {
+      reading: [item('zombie', 'encoding')],
+      waiting: [item('zombie', 'queued')],
+      left: [working],
+      adjusting: [item('zombie', 'adjusting', 97)],
+      position: [...Array.from({ length: 11 }, () => done('zombie')), working, ...Array.from({ length: 12 }, () => item('zombie', 'queued'))],
+      ready: [done('zombie', 16.3)],
+      'ready-big': [done('zombie', 488.8)],
+      'not-copied': [{ ...same, progress: { ...same.progress, result: { ...(same.progress.result as object), copied: false } } }],
+      fits: [{ ...same, progress: { ...same.progress, result: { ...(same.progress.result as object), untouched: true } } }],
+      many: Array.from({ length: 24 }, () => done('zombie')),
+      mixed: [done('one'), done('two'), failed(LONG)],
+      over: [done('zombie', 21.13)],
+      cancelled: [item('zombie', 'cancelled')],
+      ...Object.fromEntries(ERRORS.map((code) => [`error-${code}`, [item('zombie', 'error', 0, null, { code, message: '' })]])),
+    };
+    const wrong: string[] = [];
+    for (const [name, items] of Object.entries(moments)) {
+      const { page } = await open([working], locale);
+      await page.clock.runFor(4000);
+      await tell(page, items);
+      await page.clock.runFor(name === 'cancelled' ? 0 : 1000);
+      // The words come in with an animation, which the clock of the test does not move.
+      await page.evaluate(() => document.getAnimations().forEach((one) => one.finish()));
+      wrong.push(...(await page.evaluate(misplaced)).map((what) => `${name}, ${what}`));
+      if (process.env.PHOTOS) await page.screenshot({ path: `${process.env.PHOTOS}/${locale}-${name}.png` });
+      await page.close();
+    }
+    assert.deepEqual(wrong, []);
+  });
+}
