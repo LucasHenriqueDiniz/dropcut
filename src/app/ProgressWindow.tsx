@@ -111,7 +111,9 @@ export function ProgressWindow() {
   return (
     <div
       data-tauri-drag-region
-      onPointerEnter={() => setIsHovered(true)}
+      // Not "enter": the window can open under a mouse that nobody is moving, and
+      // would then stay there for good.
+      onPointerMove={() => setIsHovered(true)}
       onPointerLeave={() => setIsHovered(false)}
       className="flex h-screen flex-col justify-between bg-[#090d13] p-6 text-white"
     >

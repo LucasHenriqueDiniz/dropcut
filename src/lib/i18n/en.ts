@@ -278,6 +278,12 @@ export const en = {
     unsupported: 'Unsupported file. Drop a video ({formats}).',
   },
   releaseNotes: {
+    v0_3_0_look: 'The whole app has a new look: drop the video, pick the size, done.',
+    v0_3_0_menu: 'The right-click menu has the Discord size first and the others inside DropCut. It is there as soon as you install.',
+    v0_3_0_many: 'Pick many videos at once: they all go in one small window, one after the other.',
+    v0_3_0_paste: 'The finished video is already copied. Just press Ctrl+V in the chat.',
+    v0_3_0_fits: 'The app shows how much video fits in each size, and how the quality comes out, before you compress.',
+    v0_3_0_light: 'Minimized, DropCut gives memory back, and the taskbar shows how the video is going.',
     v0_2_3_untouched: 'A video that already fits the size you picked comes out the same as the original, at once, with no loss.',
     v0_2_3_quiet: 'The animated background is gone: DropCut uses much less of your PC while it waits.',
     v0_2_3_installer: 'The installer is about half the size.',

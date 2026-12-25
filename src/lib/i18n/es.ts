@@ -277,6 +277,12 @@ export const es: TranslationSchema = {
     unsupported: 'Archivo no compatible. Suelta un video ({formats}).',
   },
   releaseNotes: {
+    v0_3_0_look: 'Todo el programa tiene una cara nueva: suelta el video, elige el tamaño, listo.',
+    v0_3_0_menu: 'El clic derecho muestra primero el tamaño de Discord, y los otros quedan dentro de DropCut. Aparece apenas lo instalas.',
+    v0_3_0_many: 'Elige varios videos a la vez: todos van en una sola ventanita, uno después del otro.',
+    v0_3_0_paste: 'El video listo ya sale copiado. Solo pulsa Ctrl+V en el chat.',
+    v0_3_0_fits: 'El programa muestra cuánto video cabe en cada tamaño y cómo queda la calidad, antes de comprimir.',
+    v0_3_0_light: 'Minimizado, DropCut devuelve memoria, y la barra de Windows muestra cómo va el video.',
     v0_2_3_untouched: 'Un vídeo que ya cabe en el tamaño elegido sale igual que el original, al momento, sin perder calidad.',
     v0_2_3_quiet: 'El fondo animado se fue: DropCut gasta mucho menos del PC cuando está parado.',
     v0_2_3_installer: 'El instalador pesa casi la mitad.',
