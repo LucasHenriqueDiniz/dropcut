@@ -122,13 +122,17 @@ mod tests {
                 "-NoProfile",
                 "-STA",
                 "-Command",
-                "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Clipboard -Format FileDropList | ForEach-Object FullName",
+                "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [void][Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms'); [Windows.Forms.Clipboard]::GetFileDropList()",
             ])
             .output()
             .expect("powershell");
         let text = String::from_utf8_lossy(&output.stdout).to_string();
         for path in &paths {
-            assert!(text.contains(&*path.to_string_lossy()), "{text}");
+            assert!(
+                text.contains(&*path.to_string_lossy()),
+                "{text}{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
             let _ = std::fs::remove_file(path);
         }
     }
