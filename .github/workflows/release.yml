@@ -65,6 +65,12 @@ jobs:
       - name: Build Tauri app
         run: npm run tauri build
 
+      - name: Scan with Microsoft Defender
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -File).FullName
+          ./.github/scripts/defender.ps1 $installer src-tauri/target/release/dropcut.exe src-tauri/target/release/ffmpeg.exe src-tauri/target/release/ffprobe.exe
+
       - name: Create GitHub release draft
         shell: pwsh
         env:
