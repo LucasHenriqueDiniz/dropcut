@@ -225,6 +225,24 @@ test('an export is followed, stopped and left with the keyboard', async () => {
   await page.close();
 });
 
+test('an export goes on behind another screen, and says there that it ended', async () => {
+  const { page, problems } = await open();
+  await openClip(page);
+  await tabTo(page, 'button', 'Compress');
+  await press(page, 'Enter');
+  await page.getByRole('progressbar').waitFor();
+  await page.getByRole('link', { name: 'Settings' }).press('Enter');
+  await page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor();
+  await progress(page, 'encoding');
+  await page.locator('header').getByText('40%').waitFor();
+  await finish(page);
+  await page.locator('header').getByText('Ready: 19 MB').waitFor();
+  await page.getByRole('link', { name: 'Back to clip.mp4' }).press('Enter');
+  await page.getByRole('group', { name: 'Ready: 19 MB' }).waitFor();
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
 test('a file that was not copied, or came out too big, says so', async () => {
   const { page } = await open();
   await openClip(page);

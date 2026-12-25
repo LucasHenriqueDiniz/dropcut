@@ -81,6 +81,8 @@ body { overflow: hidden; background: var(--bg); color: var(--text); font: 550 16
 .bar a.name { color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .bar .file b { flex: none; padding: 1px 9px; border-radius: 8px; background: var(--higher); color: var(--text); font-variant-numeric: tabular-nums; }
 .bar .facts { flex: none; font-size: 15px; }
+.bar .file .done { background: var(--mint); color: var(--forest); }
+.bar .file .bad { background: var(--coral); color: var(--ink); }
 .bar .file button { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; }
 .bar nav { display: flex; gap: 4px; margin-left: auto; }
 .bar nav > * { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 13px; border-radius: 12px; font-weight: 650; }

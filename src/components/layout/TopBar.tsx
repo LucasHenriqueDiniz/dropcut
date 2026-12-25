@@ -27,7 +27,11 @@ function OpenVideo() {
   const navigate = useNavigate();
   if (!metadata) return null;
 
+  const isHere = location.pathname === '/';
   const running = run !== null && isRunning(run.progress.state);
+  // An export that ended while another screen was open.
+  const result = isHere ? null : run?.progress.result;
+  const failed = !isHere && run?.progress.state === 'error';
   const facts = [
     `${Math.min(metadata.width, metadata.height)}p`,
     `${Math.round(metadata.fps || 0)} fps`,
@@ -42,10 +46,14 @@ function OpenVideo() {
 
   return (
     <div className="file" data-tauri-drag-region>
-      {location.pathname === '/'
+      {isHere
         ? <span className="name" title={metadata.path} data-tauri-drag-region>{metadata.file_name}</span>
         : <Link to="/" className="name" aria-label={t('topBar.backToVideo', { name: metadata.file_name })}>{metadata.file_name}</Link>}
-      <b data-tauri-drag-region>{running ? `${Math.round(run.progress.progress)}%` : formatBytes(metadata.size_bytes, locale)}</b>
+      <b data-tauri-drag-region role={result || failed ? 'status' : undefined} className={result ? 'done' : failed ? 'bad' : ''}>
+        {running
+          ? `${Math.round(run.progress.progress)}%`
+          : result ? t('ready.title', { size: formatBytes(result.outputBytes, locale) }) : failed ? t('failed.title') : formatBytes(metadata.size_bytes, locale)}
+      </b>
       <span className="facts" data-tauri-drag-region>{facts}</span>
       {!running && <button type="button" onClick={close} aria-label={t('topBar.closeVideo')} title={t('topBar.closeVideo')}><X size={17} /></button>}
     </div>
