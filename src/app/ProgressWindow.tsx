@@ -19,6 +19,7 @@ export function ProgressWindow() {
   const [isCancelling, setIsCancelling] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const shown = useRef(false);
+  const mouse = useRef<string | null>(null);
   const { locale, t } = useLocale();
 
   useEffect(() => {
@@ -111,9 +112,13 @@ export function ProgressWindow() {
   return (
     <div
       data-tauri-drag-region
-      // Not "enter": the window can open under a mouse that nobody is moving, and
-      // would then stay there for good.
-      onPointerMove={() => setIsHovered(true)}
+      onPointerMove={(event) => {
+        // Windows reports a mouse that nobody moved when the window opens under
+        // it, and the window would then stay there for good.
+        const at = `${event.screenX},${event.screenY}`;
+        if (mouse.current !== null && mouse.current !== at) setIsHovered(true);
+        mouse.current = at;
+      }}
       onPointerLeave={() => setIsHovered(false)}
       className="flex h-screen flex-col justify-between bg-[#090d13] p-6 text-white"
     >
