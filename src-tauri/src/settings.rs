@@ -16,6 +16,8 @@ pub struct AppSettings {
     pub auto_open_output_folder: bool,
     pub output_filename_template: String,
     pub timeline_thumbnail_count: u8,
+    /// Empty until the window has picked one. It starts in the language of
+    /// Windows, and a default of "en" here would win over that.
     pub locale: String,
     /// Whether the user wants DropCut in the right-click menu. Without this the
     /// app could not tell "removed on purpose" from "not there yet", and put the
@@ -35,7 +37,7 @@ impl Default for AppSettings {
             auto_open_output_folder: false,
             output_filename_template: "{target}mb_{name}".to_string(),
             timeline_thumbnail_count: 12,
-            locale: "en".to_string(),
+            locale: String::new(),
             context_menu: true,
             check_updates: true,
         }
@@ -73,4 +75,22 @@ pub fn load_settings_headless() -> AppSettings {
 
 pub fn save_settings(app_handle: &tauri::AppHandle, settings: AppSettings) -> Result<()> {
     store::save_json(&get_settings_path(app_handle), &settings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_install_has_no_language_yet() {
+        assert_eq!(AppSettings::default().locale, "");
+        let old: AppSettings = serde_json::from_str(r#"{"default_format":"original"}"#).unwrap();
+        assert_eq!(old.locale, "");
+    }
+
+    #[test]
+    fn the_language_someone_chose_stays() {
+        let saved: AppSettings = serde_json::from_str(r#"{"locale":"es"}"#).unwrap();
+        assert_eq!(saved.locale, "es");
+    }
 }
