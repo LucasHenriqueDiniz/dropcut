@@ -1,3 +1,5 @@
+import type { TranslateFn, TranslationKey } from './i18n';
+
 export type ClipPresetId = string;
 
 /**
@@ -31,6 +33,33 @@ export const DEFAULT_PRESETS: ClipPreset[] = [
 ];
 
 export const PRESETS = Object.fromEntries(DEFAULT_PRESETS.map((preset) => [preset.id, preset])) as Record<string, ClipPreset>;
+
+/** The size of the first line of the right-click menu. Mirrors `main_preset` in `presets.rs`. */
+export function mainPreset(presets: ClipPreset[], wantedId: string): ClipPreset | undefined {
+  const shown = presets.filter((preset) => preset.visible);
+  return shown.find((preset) => preset.id === wantedId) ?? shown[0] ?? presets[0];
+}
+
+export const bySize = (a: ClipPreset, b: ClipPreset) => a.targetMiB - b.targetMiB;
+
+/** Who takes a file of this size on Discord. */
+export function discordLimit(targetMiB: number): 'any' | 'basic' | 'nitro' | 'nobody' {
+  if (targetMiB <= 20) return 'any';
+  if (targetMiB <= 50) return 'basic';
+  return targetMiB <= 1024 ? 'nitro' : 'nobody';
+}
+
+const WHO: Record<ReturnType<typeof discordLimit>, TranslationKey> = { any: 'sizes.whoAny', basic: 'sizes.whoBasic', nitro: 'sizes.whoNitro', nobody: 'sizes.whoNobody' };
+/** What older versions wrote when nobody typed a description. */
+const EMPTY_NOTES = ['', 'Custom preset', 'Preset personalizado', 'Ajuste personalizado'];
+
+/** The words under the number. The ones that came with DropCut follow the language. */
+export function presetNote(preset: ClipPreset, t: TranslateFn): string {
+  const isOriginal = PRESETS[preset.id]?.description === preset.description && PRESETS[preset.id].targetMiB === preset.targetMiB;
+  if (isOriginal && preset.id === 'discord-free') return t('sizes.light');
+  if (isOriginal && preset.id === 'discord-free-20') return t('sizes.free');
+  return EMPTY_NOTES.includes(preset.description) ? t(WHO[discordLimit(preset.targetMiB)]) : preset.description;
+}
 
 export const createPresetId = () => `custom-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 

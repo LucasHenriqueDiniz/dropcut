@@ -22,6 +22,36 @@ fn drop_files(paths: &[PathBuf]) -> Vec<u8> {
     bytes
 }
 
+/// The list of files, in memory that Windows can take over. Until it does, whoever
+/// asked has to give it back with `GlobalFree`.
+#[cfg(windows)]
+pub fn file_list(paths: &[PathBuf]) -> std::io::Result<*mut core::ffi::c_void> {
+    use std::io::Error;
+    use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::System::Memory::{
+        GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
+    };
+
+    let bytes = drop_files(paths);
+    // SAFETY: the memory is as long as `bytes`, checked before it is written and
+    // unlocked before it is handed over.
+    unsafe {
+        let memory = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
+        if memory.is_null() {
+            return Err(Error::last_os_error());
+        }
+        let target = GlobalLock(memory).cast::<u8>();
+        if target.is_null() {
+            let error = Error::last_os_error();
+            GlobalFree(memory);
+            return Err(error);
+        }
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), target, bytes.len());
+        GlobalUnlock(memory);
+        Ok(memory)
+    }
+}
+
 #[cfg(windows)]
 pub fn copy_files(paths: &[PathBuf]) -> std::io::Result<()> {
     use std::io::Error;
@@ -29,9 +59,6 @@ pub fn copy_files(paths: &[PathBuf]) -> std::io::Result<()> {
     use windows_sys::Win32::Foundation::GlobalFree;
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
-    };
-    use windows_sys::Win32::System::Memory::{
-        GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
     };
     const CF_HDROP: u32 = 15;
 
@@ -59,23 +86,10 @@ pub fn copy_files(paths: &[PathBuf]) -> std::io::Result<()> {
     if paths.is_empty() {
         return Ok(());
     }
-    let bytes = drop_files(paths);
     let _open = Open::new()?;
-    // SAFETY: the memory is as long as `bytes`, checked before it is written and
-    // unlocked before it is handed over. Windows owns it once it accepts it.
+    let memory = file_list(paths)?;
+    // SAFETY: Windows owns the memory once it accepts it, and only then.
     unsafe {
-        let memory = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
-        if memory.is_null() {
-            return Err(Error::last_os_error());
-        }
-        let target = GlobalLock(memory).cast::<u8>();
-        if target.is_null() {
-            let error = Error::last_os_error();
-            GlobalFree(memory);
-            return Err(error);
-        }
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), target, bytes.len());
-        GlobalUnlock(memory);
         if EmptyClipboard() == 0 || SetClipboardData(CF_HDROP, memory).is_null() {
             let error = Error::last_os_error();
             GlobalFree(memory);

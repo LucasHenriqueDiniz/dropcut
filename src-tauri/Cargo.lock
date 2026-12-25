@@ -655,7 +655,7 @@ dependencies = [
 
 [[package]]
 name = "dropcut"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "log",
@@ -667,6 +667,8 @@ dependencies = [
  "tauri-plugin-log",
  "thiserror 2.0.24",
  "tokio",
+ "webview2-com",
+ "windows",
  "windows-registry",
  "windows-sys 0.61.2",
 ]

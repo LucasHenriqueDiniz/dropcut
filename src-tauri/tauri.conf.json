@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "DropCut",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "identifier": "com.dropcut.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -16,12 +16,16 @@
         "title": "DropCut",
         "width": 1280,
         "height": 860,
+        "minWidth": 920,
+        "minHeight": 600,
+        "center": true,
+        "preventOverflow": { "width": 16, "height": 16 },
         "resizable": true,
         "fullscreen": false,
         "dragDropEnabled": true,
         "decorations": false,
         "transparent": false,
-        "backgroundColor": "#07080c",
+        "backgroundColor": "#1b1526",
         "visible": false,
         "create": false
       }

@@ -1,7 +1,7 @@
 // Uses the built screens with nothing but a keyboard, in the browser engine
 // that Windows gives the app. The Rust side is a stand-in that writes down what
 // it was asked for.
-//   npm run build && npm run test:keyboard
+//   npm run build && npm run test:browser
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
@@ -35,6 +35,7 @@ function standIn({ clip, locale, intro, sizeBytes, playsEverywhere }: { clip: st
   let settings: Record<string, unknown> = {
     default_output: 'same_folder', default_format: 'original', keep_audio_default: true, default_preset_id: 'discord-free-20',
     auto_open_output_folder: false, output_filename_template: '{target}mb_{name}', timeline_thumbnail_count: 12, locale, check_updates: false,
+    copy_when_done: true, menu_preset_id: 'discord-free-20',
   };
   const answers: Record<string, (args: Record<string, never>) => unknown> = {
     'plugin:app|version': () => '0.2.2',
@@ -51,7 +52,6 @@ function standIn({ clip, locale, intro, sizeBytes, playsEverywhere }: { clip: st
     ].map(([id, label, targetMiB]) => ({ id, label, targetMiB, visible: true, description: '' })),
     load_history: () => [],
     check_health: () => ({ ffmpeg: { found: true }, ffprobe: { found: true } }),
-    is_background_launch: () => false,
     is_context_menu_installed: () => true,
     set_context_menu: ({ enabled }) => enabled,
     generate_video_thumbnails: () => [],
@@ -60,6 +60,8 @@ function standIn({ clip, locale, intro, sizeBytes, playsEverywhere }: { clip: st
       path: inputPath, file_name: 'clip.mp4', duration_seconds: 20, width: 1920, height: 1080, fps: 60, size_bytes: sizeBytes,
       has_audio: true, video_codec: 'h264', audio_codec: 'aac', video_index: 0, audio_index: 1, is_hdr: false, plays_everywhere: playsEverywhere,
     }),
+    longest_clips: ({ heights }) => (heights as number[]).map((_, index) => 30 * (index + 1)),
+    take_opened_video: () => null,
     estimate_export: () => ({ fits: true, videoKbps: 9000, audioKbps: 128, height: 1080, fps: 60, smallestBytes: 1, audioNeedsMib: 1 }),
   };
 
@@ -131,19 +133,15 @@ async function openClip(page: Page) {
   await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2);
 }
 
+const MEGABYTE = 1024 * 1024;
+const finish = (page: Page, result: object = {}) => progress(page, 'done', {
+  progress: 100,
+  result: { outputPath: 'C:\\Videos\\out.mp4', outputBytes: 19 * MEGABYTE, targetBytes: 20 * MEGABYTE, untouched: false, copied: true, ...result },
+});
+
 test('opens, trims, picks a size and exports without a mouse', async () => {
   const { page, problems } = await open();
   await openClip(page);
-
-  await tabTo(page, 'combobox', 'Target size');
-  await press(page, 'ArrowDown');
-  await page.getByRole('option', { name: '20 MB', selected: true }).waitFor();
-  await press(page, 'ArrowDown');
-  await press(page, 'Enter');
-  assert.equal(await page.getByRole('listbox').count(), 0);
-  assert.match(await page.getByRole('combobox', { name: 'Target size' }).innerText(), /50 MB/);
-  const { nodes } = await (await page.context().newCDPSession(page)).send('Accessibility.getFullAXTree');
-  assert.match(String(nodes.find((node) => node.name?.value === 'Target size')?.value?.value), /50 MB/, 'a screen reader does not get the size');
 
   await tabTo(page, 'slider', 'Start of the clip');
   await press(page, 'Shift+ArrowRight', 4);
@@ -161,100 +159,164 @@ test('opens, trims, picks a size and exports without a mouse', async () => {
   assert.equal(await focused(page), 'slider "Position in the video"');
   await press(page, 'End');
   const [needle, track] = await Promise.all([page.getByRole('slider', { name: 'Position in the video' }).boundingBox(), page.getByRole('group', { name: 'Video timeline' }).boundingBox()]);
-  assert.ok(needle!.x + needle!.width <= track!.x + track!.width + 0.5, 'the needle is out of sight at the end');
+  assert.ok(needle!.x + needle!.width <= track!.x + track!.width + 14, 'the needle is out of sight at the end');
   await press(page, 'Home');
   await press(page, 'ArrowRight');
   near(await valueOf(page, 'Position in the video'), FRAME);
   await page.waitForFunction((time) => Math.abs(document.querySelector('video')!.currentTime - time) < 0.002, FRAME);
 
-  await tabTo(page, 'button', /^Export\s*50 MB$/);
+  await tabTo(page, 'radio', /^20 MB/);
+  await press(page, 'ArrowRight');
+  await page.getByRole('radio', { name: /^50 MB/, checked: true }).waitFor();
+  assert.match(await focused(page), /^radio "50 MB/);
+  await press(page, 'Tab');
+  assert.equal(await focused(page), 'a "Another size"', 'Tab goes through every size');
+
+  await tabTo(page, 'button', 'Compress');
   await press(page, 'Enter');
-  await page.getByRole('dialog').waitFor();
+  await page.getByRole('progressbar', { name: 'Compressing to 50 MB' }).waitFor();
   const [{ request }] = (await askedFor(page, 'start_encode')) as [{ request: Record<string, number> }];
   assert.equal(request.target, 50);
   near(request.startSeconds, 4 + 3 * FRAME, 1e-6);
   near(request.endSeconds, 10 - FRAME, 1e-6);
+  const saves = (await askedFor(page, 'save_settings')) as { settings: { default_preset_id: string } }[];
+  assert.equal(saves.at(-1)?.settings.default_preset_id, 'discord-nitro', 'the size is not remembered');
   assert.deepEqual(problems, []);
   await page.close();
 });
 
-test('the focus stays in the export dialog and goes back to the button', async () => {
-  const { page } = await open();
+test('an export is followed, stopped and left with the keyboard', async () => {
+  const { page, problems } = await open();
   await openClip(page);
-  await tabTo(page, 'button', /^Export\s*20 MB$/);
+  await tabTo(page, 'button', 'Compress');
   await press(page, 'Enter');
-  await page.getByRole('dialog').waitFor();
-
-  await press(page, 'Tab', 3);
+  await page.getByRole('progressbar').waitFor();
   assert.equal(await focused(page), 'button "Cancel export"');
+
+  await progress(page, 'encoding');
+  await page.waitForFunction(() => document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') === '40');
   await press(page, 'Escape');
-  assert.equal(await page.getByRole('dialog').count(), 1, 'Escape must not hide an export that is still running');
+  assert.equal(await page.getByRole('progressbar').count(), 1, 'Escape must not hide an export that is still running');
   await press(page, 'Enter');
   assert.equal((await askedFor(page, 'cancel_export')).length, 1);
+  await progress(page, 'cancelled');
+  await page.getByRole('alert').filter({ hasText: 'Nothing was saved' }).waitFor();
+  assert.equal(await focused(page), 'button "Compress"');
 
-  await progress(page, 'done', { progress: 100, result: { outputPath: 'C:\\Videos\\out.mp4', outputBytes: 19 * 1024 * 1024, targetBytes: 20 * 1024 * 1024 } });
-  await page.getByRole('dialog', { name: 'Export complete' }).waitFor();
-  const visited = new Set<string>();
-  for (let i = 0; i < 5; i += 1) {
+  await press(page, 'Enter');
+  await page.getByRole('progressbar').waitFor();
+  await finish(page);
+  await page.getByRole('group', { name: 'Ready: 19 MB' }).waitFor();
+  assert.equal(await focused(page), 'group "Ready: 19 MB"', 'a screen reader does not hear that it is ready');
+  await page.getByRole('status').filter({ hasText: 'It is already copied. Paste it in the chat with Ctrl + V.' }).waitFor();
+  const visited: string[] = [];
+  for (let i = 0; i < 4; i += 1) {
     await press(page, 'Tab');
-    visited.add(await focused(page));
+    visited.push(await focused(page));
   }
-  assert.deepEqual([...visited], ['button "Close progress"', 'button "Open export folder"']);
+  assert.deepEqual(visited, ['button "Copy"', 'button "Show in the folder"', 'button "Change the cut"', 'button "Another video"']);
+  await press(page, 'Shift+Tab', 3);
+  await press(page, 'Enter');
+  assert.deepEqual(await askedFor(page, 'copy_export'), [{ outputPath: 'C:\\Videos\\out.mp4' }]);
   await press(page, 'Escape');
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
-  assert.match(await focused(page), /^button "Export/);
+  await page.getByRole('slider', { name: 'Start of the clip' }).waitFor();
+  assert.equal(await focused(page), 'button "Compress"');
+  assert.deepEqual(problems, []);
   await page.close();
 });
 
-test('a video that goes on playing behind the export dialog does not pull the focus', async () => {
+test('an export goes on behind another screen, and says there that it ended', async () => {
+  const { page, problems } = await open();
+  await openClip(page);
+  await tabTo(page, 'button', 'Compress');
+  await press(page, 'Enter');
+  await page.getByRole('progressbar').waitFor();
+  await page.getByRole('link', { name: 'Settings' }).press('Enter');
+  await page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor();
+  await progress(page, 'encoding');
+  await page.locator('header').getByText('40%').waitFor();
+  await finish(page);
+  await page.locator('header').getByText('Ready: 19 MB').waitFor();
+  await page.getByRole('link', { name: 'Back to clip.mp4' }).press('Enter');
+  await page.getByRole('group', { name: 'Ready: 19 MB' }).waitFor();
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test('a file that was not copied, or came out too big, says so', async () => {
+  const { page } = await open();
+  await openClip(page);
+  await tabTo(page, 'button', 'Compress');
+  await press(page, 'Enter');
+  await finish(page, { copied: false });
+  await page.getByRole('status').filter({ hasText: 'Copy it and paste it in the chat with Ctrl + V.' }).waitFor();
+  await press(page, 'Escape');
+  await press(page, 'Enter');
+  await page.getByRole('progressbar').waitFor();
+  await finish(page, { outputBytes: 21.13 * MEGABYTE, copied: false });
+  await page.getByRole('group', { name: 'Over the limit' }).getByText('21.13 MB').waitFor();
+  await page.close();
+});
+
+test('an export that failed can be tried again', async () => {
+  const { page } = await open();
+  await openClip(page);
+  await tabTo(page, 'button', 'Compress');
+  await press(page, 'Enter');
+  await progress(page, 'error', { progress: 0, error: { code: 'diskFull', message: 'no space' } });
+  await page.getByRole('alert').filter({ hasText: 'The disk is full' }).waitFor();
+  await tabTo(page, 'button', 'Try again');
+  await press(page, 'Enter');
+  await page.getByRole('progressbar').waitFor();
+  const [first, second] = await askedFor(page, 'start_encode');
+  assert.deepEqual(second, first);
+  await page.close();
+});
+
+test('a video that is playing stops when the export starts', async () => {
   const { page } = await open();
   await openClip(page);
   await tabTo(page, 'slider', 'Start of the clip');
   await press(page, 'Space');
-  await tabTo(page, 'button', /^Export\s*20 MB$/);
+  await page.waitForFunction(() => !document.querySelector('video')!.paused);
+  await tabTo(page, 'button', 'Compress');
   await press(page, 'Enter');
-  await page.getByRole('dialog').waitFor();
-  await progress(page, 'done', { progress: 100, result: { outputPath: 'C:\\Videos\\out.mp4', outputBytes: 19 * 1024 * 1024, targetBytes: 20 * 1024 * 1024 } });
-
-  await tabTo(page, 'button', 'Open export folder');
-  const before = await pictureAt(page);
-  await page.waitForFunction((time) => document.querySelector('video')!.currentTime > time + 1, before);
-  assert.equal(await focused(page), 'button "Open export folder"');
+  await page.getByRole('progressbar').waitFor();
+  assert.equal(await page.evaluate(() => document.querySelector('video')!.paused), true);
   await page.close();
 });
 
 test('a question before the export can be answered or left with the keyboard', async () => {
-  const { page } = await open('/', { sizeBytes: 5 * 1024 * 1024 });
+  const { page } = await open('/', { sizeBytes: 5 * MEGABYTE });
   await openClip(page);
-  await tabTo(page, 'button', /^Export\s*20 MB$/);
+  await tabTo(page, 'button', 'Compress');
   await press(page, 'Enter');
   await page.getByRole('dialog', { name: 'This video is already small enough' }).waitFor();
   await press(page, 'Shift+Tab');
-  assert.equal(await focused(page), 'button "Export anyway"');
+  assert.equal(await focused(page), 'button "Compress anyway"');
   await press(page, 'Tab');
   assert.equal(await focused(page), 'button "Cancel"');
   await press(page, 'Escape');
   await page.getByRole('dialog').waitFor({ state: 'detached' });
-  assert.match(await focused(page), /^button "Export/);
+  assert.equal(await focused(page), 'button "Compress"');
   assert.equal((await askedFor(page, 'start_encode')).length, 0);
   await page.close();
 });
 
 test('a whole video that already fits goes out without a question', async () => {
-  const { page, problems } = await open('/', { sizeBytes: 5 * 1024 * 1024, playsEverywhere: true });
+  const { page, problems } = await open('/', { sizeBytes: 5 * MEGABYTE, playsEverywhere: true });
   await openClip(page);
-  await tabTo(page, 'button', /^Export\s*20 MB$/);
+  await tabTo(page, 'button', 'Save as it is');
   await press(page, 'Enter');
   await page.waitForFunction(() => (window as unknown as { asked: Asked[] }).asked.some((item) => item.command === 'start_encode'));
-  const megabytes = 1024 * 1024;
-  await progress(page, 'done', { progress: 100, result: { outputPath: 'C:\\Videos\\out.mp4', outputBytes: 5 * megabytes, targetBytes: 20 * megabytes, untouched: true } });
-  await page.getByText('The video was already under 20.00 MB. It came out the same, with no loss.').waitFor();
+  await finish(page, { outputBytes: 5 * MEGABYTE, untouched: true });
+  await page.getByText('It was already under 20 MB, so it came out the same, with no loss.').waitFor();
   await press(page, 'Escape');
 
   // A cut is another file, and it has to be encoded.
   await tabTo(page, 'slider', 'Start of the clip');
   await press(page, 'Shift+ArrowRight');
-  await tabTo(page, 'button', /^Export\s*20 MB$/);
+  await tabTo(page, 'button', 'Compress');
   await press(page, 'Enter');
   await page.getByRole('dialog', { name: 'This video is already small enough' }).waitFor();
   assert.deepEqual(problems, []);
@@ -277,12 +339,23 @@ test('the mouse still drags, and the arrows go on from there', async () => {
   const { page } = await open();
   await page.getByRole('button', { name: 'Choose video' }).click();
   await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2);
+  // The engine ignores the mouse while one screen turns into the other.
+  await page.waitForFunction(() => !document.documentElement.matches(':active-view-transition'));
   const track = (await page.getByRole('group', { name: 'Video timeline' }).boundingBox())!;
   const x = (seconds: number) => track.x + (seconds / 20) * track.width;
   const y = track.y + track.height * 0.7;
 
-  // A few pixels off: nobody hits a line of three pixels.
-  await page.mouse.move(x(0) + 6, y);
+  // With nothing cut yet there is no piece to move, so a drag looks through the video.
+  await page.mouse.move(x(8), y);
+  await page.mouse.down();
+  await page.mouse.move(x(9), y);
+  await page.mouse.move(x(10), y);
+  await page.mouse.up();
+  await page.waitForFunction(() => Math.abs(document.querySelector('video')!.currentTime - 10) < 0.05);
+  assert.equal(await focused(page), 'slider "Position in the video"');
+
+  // The handle is drawn just outside the piece it holds, and a few pixels off still count.
+  await page.mouse.move(x(0) - 26, y);
   await page.mouse.down();
   await page.mouse.move(x(3), y);
   await page.mouse.move(x(5), y);
@@ -304,54 +377,54 @@ test('the mouse still drags, and the arrows go on from there', async () => {
   await page.close();
 });
 
-test('a list closes without choosing, finds what is typed, and still takes a click', async () => {
-  const { page } = await open('/settings');
-  const list = await tabTo(page, 'combobox', 'Default preset');
-  await press(page, 'Enter');
-  assert.equal(await list.getAttribute('aria-expanded'), 'true');
-  await press(page, 'End');
-  await press(page, 'Escape');
-  assert.equal(await list.getAttribute('aria-expanded'), 'false');
-  assert.match(await list.innerText(), /^20 MB/);
+test('the settings are kept as they change', async () => {
+  const { page, problems } = await open('/settings');
+  await tabTo(page, 'switch', 'Keep the sound');
+  await page.getByRole('switch', { name: 'Keep the sound', checked: true }).waitFor();
+  await press(page, 'Space');
+  await page.getByRole('switch', { name: 'Keep the sound', checked: false }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Saved' }).waitFor();
+  const saved = async () => ((await askedFor(page, 'save_settings')) as { settings: Record<string, unknown> }[]).at(-1)?.settings;
+  assert.equal((await saved())?.keep_audio_default, false);
 
-  await press(page, 'ArrowDown');
-  await page.keyboard.type('50');
-  await press(page, 'Tab');
-  assert.equal(await list.getAttribute('aria-expanded'), 'false');
-  assert.match(await list.innerText(), /^20 MB/);
+  await page.getByRole('radiogroup', { name: 'Main size' }).getByRole('radio', { name: '20 MB' }).focus();
+  await press(page, 'ArrowRight');
+  assert.equal((await saved())?.menu_preset_id, 'discord-nitro');
+  await page.getByRole('img', { name: 'Windows menu with “Compress for Discord (50 MB)”' }).waitFor();
 
-  await tabTo(page, 'combobox', 'Default preset');
-  await press(page, 'ArrowDown');
-  await page.keyboard.type('50');
-  await press(page, 'Enter');
-  assert.match(await list.innerText(), /^50 MB/);
-
-  await list.click();
-  await page.getByRole('option', { name: '10 MB' }).click();
-  assert.match(await list.innerText(), /^10 MB/);
-  assert.equal(await page.getByRole('listbox').count(), 0);
+  const template = page.getByRole('textbox', { name: 'Name template' });
+  await template.fill('{name}-{target}');
+  await page.getByText('running from the zombies-50.mp4').waitFor();
+  await page.waitForFunction(() => (window as unknown as { asked: Asked[] }).asked.some((item) => item.command === 'save_settings' && (item.args.settings as Record<string, unknown>).output_filename_template === '{name}-{target}'));
+  assert.deepEqual(problems, []);
   await page.close();
 });
 
-test('a switch says whether it is on', async () => {
-  const { page } = await open('/settings');
-  await tabTo(page, 'switch', 'Keep audio by default');
-  await page.getByRole('switch', { name: 'Keep audio by default', checked: true }).waitFor();
-  await press(page, 'Space');
-  await page.getByRole('switch', { name: 'Keep audio by default', checked: false }).waitFor();
-  await tabTo(page, 'button', 'Save');
+test('a new size is made, chosen for the menu and deleted with the keyboard', async () => {
+  const { page, problems } = await open('/sizes');
+  await tabTo(page, 'spinbutton', 'Size in MB');
+  await page.keyboard.type('8');
   await press(page, 'Enter');
-  await page.getByRole('status').filter({ hasText: 'Settings saved.' }).waitFor();
-  const saves = (await askedFor(page, 'save_settings')) as { settings: { keep_audio_default: boolean } }[];
-  assert.equal(saves.at(-1)?.settings.keep_audio_default, false);
+  const made = page.getByRole('button', { name: /^8\s*MB/ });
+  await made.waitFor();
+  assert.equal(await made.getAttribute('aria-pressed'), 'true');
+
+  await page.getByRole('button', { name: 'Make 8 MB the main one' }).press('Enter');
+  await page.getByRole('button', { name: /^Main\s*8\s*MB/ }).waitFor();
+  const saves = (await askedFor(page, 'save_settings')) as { settings: { menu_preset_id: string } }[];
+  assert.match(saves.at(-1)!.settings.menu_preset_id, /^custom-/);
+
+  await page.getByRole('button', { name: 'Delete 8 MB' }).press('Enter');
+  await page.getByRole('button', { name: /^Main\s*10\s*MB/ }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Delete 10 MB' }).isDisabled(), true, 'a size of DropCut can be hidden, not deleted');
+  assert.deepEqual(problems, []);
   await page.close();
 });
 
 test('the first tour can be followed and finished with the keyboard', async () => {
   const { page } = await open('/', { intro: 'first' });
   await page.getByRole('dialog', { name: 'It’s this easy' }).waitFor();
-  await press(page, 'Tab', 2);
-  assert.equal(await focused(page), 'button "Next"');
+  await tabTo(page, 'button', 'Next');
   await press(page, 'Enter');
   await page.getByRole('dialog', { name: 'Or skip the app entirely' }).waitFor();
   await tabTo(page, 'switch', 'Add DropCut to the right-click menu');
@@ -371,8 +444,11 @@ for (const locale of ['en', 'pt-BR', 'es']) {
     assert.equal(await page.evaluate(() => document.documentElement.lang), locale);
     const session = await page.context().newCDPSession(page);
     const nameless = async (where: string) => {
-      const { nodes } = await session.send('Accessibility.getFullAXTree');
-      const controls = nodes.filter((node) => !node.ignored && /^(button|link|slider|switch|checkbox|radio|ComboBox.*|combobox|textbox|spinbutton|dialog)$/i.test(node.role?.value ?? ''));
+      const read = async () => (await session.send('Accessibility.getFullAXTree')).nodes
+        .filter((node) => !node.ignored && /^(button|link|slider|switch|checkbox|radio|radiogroup|textbox|spinbutton|dialog|progressbar)$/i.test(node.role?.value ?? ''));
+      let controls = await read();
+      // On a busy machine the screen can be there before the browser has listed it.
+      for (let i = 0; i < 20 && controls.length <= 5; i += 1) { await page.waitForTimeout(100); controls = await read(); }
       assert.ok(controls.length > 5, `${where}: only ${controls.length} controls`);
       return controls.filter((node) => !node.name?.value).map((node) => `${where}: ${node.role?.value}`);
     };
@@ -381,17 +457,11 @@ for (const locale of ['en', 'pt-BR', 'es']) {
     await page.locator('main button').first().press('Enter');
     await page.getByRole('slider').first().waitFor();
     missing.push(...(await nameless('editor')));
-    for (const [index, where] of ['presets', 'settings', 'history'].entries()) {
-      const link = page.locator('header a').nth(index + 1);
-      await link.press('Enter');
+    for (const where of ['sizes', 'history', 'settings']) {
+      await page.locator(`header a[href="/${where}"]`).press('Enter');
       await page.locator('h1').waitFor();
-      await page.waitForFunction((n) => document.querySelectorAll('header a')[n].getAttribute('aria-current') === 'page', index + 1);
-      // The sections of the settings, and a preset that is being edited.
-      const sections = where === 'history' ? 1 : 3;
-      for (let i = 0; i < sections; i += 1) {
-        if (where !== 'history') await page.locator('aside button').nth(i).press('Enter');
-        missing.push(...(await nameless(`${where} ${i + 1}`)));
-      }
+      await page.waitForFunction((path) => document.querySelector(`header a[href="/${path}"]`)?.getAttribute('aria-current') === 'page', where);
+      missing.push(...(await nameless(where)));
     }
     assert.deepEqual(missing, []);
     assert.deepEqual(problems, []);

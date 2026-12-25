@@ -51,7 +51,7 @@ export const estimateExport = (
   targetMib: number,
   durationSeconds: number,
   keepAudio: boolean,
-  source: Pick<VideoMetadata, 'width' | 'height' | 'fps' | 'has_audio'>,
+  source: Picture,
   format: OutputFormat,
 ) =>
   invoke<EncodeEstimate>('estimate_export', {
@@ -65,13 +65,36 @@ export const estimateExport = (
     format,
   });
 
+type Picture = Pick<VideoMetadata, 'width' | 'height' | 'fps' | 'has_audio'>;
+
+/** How many seconds fit in this size and still come out with each of these heights. */
+export const longestClips = (targetMib: number, heights: number[], keepAudio: boolean, source: Picture, format: OutputFormat) =>
+  invoke<number[]>('longest_clips', {
+    targetMib,
+    heights,
+    keepAudio: keepAudio && source.has_audio,
+    sourceWidth: source.width,
+    sourceHeight: source.height,
+    sourceFps: source.fps,
+    format,
+  });
+
 /** The video "Open in the editor" was clicked on. Only the first call gets it. */
 export const takeOpenedVideo = () => invoke<string | null>('take_opened_video');
 
+/** Without taking the keyboard from what the person is doing. */
+export const showSmallWindow = () => invoke<void>('show_small_window');
 export const getBatch = () => invoke<Batch>('get_batch');
 export const cancelBatch = () => invoke<void>('cancel_batch');
 /** Resolves to whether the window may close: another file may have come in. */
 export const closeBatch = () => invoke<boolean>('close_batch');
+/** Tries the videos that failed again. */
+export const retryBatch = () => invoke<boolean>('retry_batch');
+export const batchPicture = (index: number) => invoke<string>('batch_picture', { index });
+/** Follows the mouse with the finished videos. Resolves to whether somebody took them. */
+export const dragBatch = () => invoke<boolean>('drag_batch');
+/** Opens the window of the app with one of these videos, to cut it. */
+export const openInEditor = (index: number) => invoke<void>('open_in_editor', { index });
 export const listenToBatch = (callback: (batch: Batch) => void) =>
   listen<Batch>('batch', (event) => callback(event.payload));
 
@@ -98,6 +121,12 @@ export const savePresets = (presets: ClipPreset[]) => invoke<void>('save_presets
 export const setContextMenu = (enabled: boolean) => invoke<boolean>('set_context_menu', { enabled });
 export const isContextMenuInstalled = () => invoke<boolean>('is_context_menu_installed');
 export const openExportFolder = (outputPath: string) => invoke<void>('open_export_folder', { outputPath });
+/** Puts a finished video on the clipboard again, ready for Ctrl+V. */
+export const copyExport = (outputPath: string) => invoke<void>('copy_export', { outputPath });
+/** Resolves to the path of a small picture of a finished video. */
+export const exportPicture = (outputPath: string) => invoke<string>('export_picture', { outputPath });
+export type Health = Record<'ffmpeg' | 'ffprobe', { found: boolean }>;
+export const checkHealth = () => invoke<Health>('check_health');
 export const loadHistory = () => invoke<HistoryEntry[]>('load_history');
 export const clearHistory = () => invoke<void>('clear_history');
 export const openExternalLink = (kind: 'donate' | 'github' | 'releases') => invoke<void>('open_external_link', { kind });

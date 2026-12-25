@@ -15,6 +15,17 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: '0.3.0',
+    highlights: [
+      'releaseNotes.v0_3_0_look',
+      'releaseNotes.v0_3_0_menu',
+      'releaseNotes.v0_3_0_many',
+      'releaseNotes.v0_3_0_paste',
+      'releaseNotes.v0_3_0_fits',
+      'releaseNotes.v0_3_0_light',
+    ],
+  },
+  {
     version: '0.2.3',
     highlights: ['releaseNotes.v0_2_3_untouched', 'releaseNotes.v0_2_3_quiet', 'releaseNotes.v0_2_3_installer'],
   },

@@ -36,9 +36,13 @@ impl ExportSlot {
         Ok(ExportGuard(self.clone()))
     }
 
+    pub fn is_running(&self) -> bool {
+        self.0.running.load(Ordering::SeqCst)
+    }
+
     /// Returns whether there was something to stop.
     pub fn cancel(&self) -> bool {
-        if !self.0.running.load(Ordering::SeqCst) {
+        if !self.is_running() {
             return false;
         }
         self.0.cancelled.store(true, Ordering::SeqCst);
@@ -53,7 +57,7 @@ impl ExportSlot {
     pub fn shut_down(&self) {
         self.cancel();
         let deadline = Instant::now() + Duration::from_secs(5);
-        while self.0.running.load(Ordering::SeqCst) && Instant::now() < deadline {
+        while self.is_running() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(50));
         }
     }

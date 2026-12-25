@@ -1,222 +1,149 @@
-import { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { CheckCircle2, ExternalLink, FolderOpen, HandHeart, LayoutPanelLeft, Monitor, RotateCcw, Save, Settings, Timeline, XCircle } from 'lucide-react';
-import { Button } from '../../components/ui/Button';
-import { Select } from '../../components/ui/Select';
-import { Slider } from '../../components/ui/Slider';
-import { Toggle } from '../../components/ui/Toggle';
-import { isContextMenuInstalled, openExternalLink, setContextMenu } from '../../lib/tauri';
-import { usePresets } from '../../lib/PresetProvider';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { getVersion } from '@tauri-apps/api/app';
+import { CheckCircle2, ExternalLink, HandHeart, RotateCcw, TriangleAlert, Wrench } from 'lucide-react';
+import { PageTitle } from '../../components/layout/PageTitle';
+import { Choices } from '../../components/ui/Choices';
+import { Switch } from '../../components/ui/Switch';
+import { WindowsMenu } from '../../components/WindowsMenu';
+import { LOCALE_LABELS, SUPPORTED_LOCALES } from '../../lib/i18n';
 import { useLocale } from '../../lib/locale';
-import { SETTINGS_SAVED } from '../../lib/useUpdateNotice';
-import { LOCALE_LABELS, SUPPORTED_LOCALES, type Locale } from '../../lib/i18n';
+import { mainPreset } from '../../lib/presets';
+import { usePresets } from '../../lib/PresetProvider';
+import { DEFAULT_SETTINGS, useSettings } from '../../lib/SettingsProvider';
+import { checkHealth, isContextMenuInstalled, openExternalLink, setContextMenu, type AppSettings, type Health } from '../../lib/tauri';
 
-type AppSettings = {
-  default_output: string;
-  default_format: string;
-  keep_audio_default: boolean;
-  default_preset_id: string;
-  auto_open_output_folder: boolean;
-  output_filename_template: string;
-  timeline_thumbnail_count: number;
-  locale: string;
-  check_updates: boolean;
-  copy_when_done: boolean;
-  menu_preset_id: string;
-};
-
-type HealthStatus = {
-  ffmpeg: { found: boolean };
-  ffprobe: { found: boolean };
-};
-
-const DEFAULT_SETTINGS: AppSettings = {
-  default_output: 'same_folder',
-  default_format: 'original',
-  keep_audio_default: true,
-  default_preset_id: 'discord-free-20',
-  auto_open_output_folder: false,
-  output_filename_template: '{target}mb_{name}',
-  timeline_thumbnail_count: 12,
-  locale: 'en',
-  check_updates: true,
-  copy_when_done: true,
-  menu_preset_id: 'discord-free-20',
-};
-
-const sectionItems = [
-  { id: 'editor', labelKey: 'settings.sectionEditor', icon: LayoutPanelLeft },
-  { id: 'timeline', labelKey: 'settings.sectionTimeline', icon: Timeline },
-  { id: 'windows', labelKey: 'settings.sectionWindows', icon: Monitor },
-] as const;
-
-type SettingsSectionId = (typeof sectionItems)[number]['id'];
+/** Every key would write the file again. */
+const TYPING_PAUSE_MS = 500;
 
 export function SettingsPage() {
-  const { presets } = usePresets();
   const { locale, setLocale, t } = useLocale();
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
-  const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [contextMenuInstalled, setContextMenuInstalled] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>('editor');
+  const { presets } = usePresets();
+  const { settings, loaded, change } = useSettings();
+  const [health, setHealth] = useState<Health | null>(null);
+  const [version, setVersion] = useState('');
+  const [hasMenu, setHasMenu] = useState(true);
+  const [badge, setBadge] = useState<{ text: string; ok: boolean } | null>(null);
+  const [template, setTemplate] = useState(settings.output_filename_template);
+  const typing = useRef(0);
+
+  const shown = presets.filter((preset) => preset.visible);
+  const main = mainPreset(presets, settings.menu_preset_id);
+  const sizes = shown.map((preset) => ({ value: preset.id, content: preset.label.replace(/ MB$/, ''), name: preset.label }));
 
   useEffect(() => {
-    invoke<AppSettings>('get_settings').then((value) => setSettings({ ...DEFAULT_SETTINGS, ...value })).catch(console.error);
-    invoke<HealthStatus>('check_health').then(setHealth).catch(console.error);
-    isContextMenuInstalled().then(setContextMenuInstalled).catch(console.error);
+    checkHealth().then(setHealth).catch(console.error);
+    getVersion().then(setVersion).catch(console.error);
+    isContextMenuInstalled().then(setHasMenu).catch(console.error);
   }, []);
+  useEffect(() => setTemplate(settings.output_filename_template), [loaded, settings.output_filename_template]);
 
-  const updateSettings = (patch: Partial<AppSettings>) => {
-    setSettings((current) => ({ ...current, ...patch }));
-    setStatus(null);
+  useEffect(() => {
+    if (!badge) return;
+    const timer = window.setTimeout(() => setBadge(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [badge]);
+
+  const set = async (patch: Partial<AppSettings>) => {
+    const written = await change(patch);
+    setBadge({ text: t(written ? 'settings.saved' : 'settings.saveFailed'), ok: written });
   };
 
-  const handleSave = async () => {
+  const type = (value: string) => {
+    setTemplate(value);
+    window.clearTimeout(typing.current);
+    typing.current = window.setTimeout(() => void set({ output_filename_template: value }), TYPING_PAUSE_MS);
+  };
+
+  const setMenu = async (enabled: boolean) => {
     try {
-      await invoke('save_settings', { settings: { ...settings, locale } });
-      window.dispatchEvent(new Event(SETTINGS_SAVED));
-      setStatus(t('settings.saved'));
-    } catch {
-      setStatus(t('settings.saveFailed'));
+      const isThere = await setContextMenu(enabled);
+      setHasMenu(isThere);
+      setBadge(isThere === enabled ? { text: t('settings.saved'), ok: true } : { text: t('settings.menuFailed'), ok: false });
+    } catch (error) {
+      console.error('The right-click menu did not change', error);
+      setBadge({ text: t('settings.menuFailed'), ok: false });
     }
   };
 
-  const handleContextMenu = async (enabled: boolean) => {
-    try {
-      setContextMenuInstalled(await setContextMenu(enabled));
-      setStatus(enabled ? t('settings.menuInstalled') : t('settings.menuRemoved'));
-    } catch {
-      setStatus(enabled ? t('settings.menuInstallFailed') : t('settings.menuRemoveFailed'));
-    }
-  };
+  const preview = (template.trim() || DEFAULT_SETTINGS.output_filename_template)
+    .replaceAll('{target}', String(Math.round(main?.targetMiB ?? 20)))
+    .replaceAll('{name}', t('menu.file').replace(/\.mp4$/, ''));
+  const isBroken = health !== null && !(health.ffmpeg.found && health.ffprobe.found);
 
   return (
-    <div className="h-full overflow-auto bg-[#0d1117] p-4">
-      <div className="mx-auto flex min-h-[calc(100vh-72px)] max-w-6xl overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#0d1117]">
-        <aside className="flex w-[240px] shrink-0 flex-col gap-4 border-r border-white/[0.07] bg-[#0b0f15] p-4">
-          <div>
-            <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-white/30">{t('settings.sections')}</p>
-            <div className="flex flex-col gap-1">
-              {sectionItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = item.id === activeSection;
-                return (
-                  <button key={item.id} type="button" aria-pressed={isActive} onClick={() => setActiveSection(item.id)} className={`flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs transition ${isActive ? 'bg-white/[0.07] text-white' : 'text-white/50 hover:bg-white/[0.05] hover:text-white/85'}`}>
-                    <Icon size={14} className={isActive ? 'text-[#4fc3a1]' : 'text-white/35'} />
-                    {t(item.labelKey)}
-                  </button>
-                );
-              })}
+    <main className="page">
+      <PageTitle title={t('nav.settings')} badge={badge && <em className={badge.ok ? '' : 'bad'}>{badge.text}</em>}>
+        <button type="button" className="quiet" onClick={() => void set({ ...DEFAULT_SETTINGS, locale })}><RotateCcw size={18} />{t('settings.reset')}</button>
+      </PageTitle>
+
+      <div className="groups">
+        <div>
+          <section className="right-click">
+            <h2>{t('settings.rightClick')}</h2>
+            <Switch label={t('settings.menu')} note={t('settings.menuNote')} checked={hasMenu} onChange={(enabled) => void setMenu(enabled)} />
+            <div className="line">
+              <b>{t('settings.mainSize')}</b>
+              <Choices label={t('settings.mainSize')} className="pills" value={main?.id ?? ''} choices={sizes} onChange={(menu_preset_id) => void set({ menu_preset_id })}><span>MB</span></Choices>
             </div>
-          </div>
-
-          <div className="h-px bg-white/[0.07]" />
-          <div className="mt-auto flex flex-col gap-2">
-            <Button onClick={() => openExternalLink('donate').catch(console.error)} variant="ghost" className="flex items-center justify-center gap-2 border border-white/10 bg-white/[0.04] text-xs"><HandHeart size={14} /> {t('settings.supportDropCut')}</Button>
-            <Button onClick={() => openExternalLink('github').catch(console.error)} variant="ghost" className="flex items-center justify-center gap-2 border border-white/10 bg-white/[0.04] text-xs"><ExternalLink size={14} /> {t('settings.githubRepo')}</Button>
-            <Button onClick={() => { setSettings(DEFAULT_SETTINGS); setStatus(t('settings.defaultsRestored')); }} variant="ghost" className="flex items-center justify-center gap-2 border border-white/10 bg-white/[0.04] text-xs"><RotateCcw size={14} /> {t('common.reset')}</Button>
-            <Button onClick={handleSave} className="flex items-center justify-center gap-2 bg-[#1d9e75] text-xs hover:bg-[#188866]"><Save size={14} /> {t('common.save')}</Button>
-          </div>
-        </aside>
-
-        <main className="min-w-0 flex-1 bg-[#0d1117] p-6">
-          <div className="mb-5 flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.12em] text-white/35">{t('settings.title')}</p>
-              <h1 className="mt-1 text-lg font-medium text-white">{t('settings.heading')}</h1>
+            <WindowsMenu presets={presets} mainId={settings.menu_preset_id} on={hasMenu} />
+            <div className="line">
+              <p>{t('settings.menuHint')}</p>
+              {hasMenu && <button type="button" className="quiet" onClick={() => void setMenu(true)}><Wrench size={17} />{t('settings.repair')}</button>}
             </div>
-            <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-2 text-[#4fc3a1]"><Settings size={18} /></div>
-          </div>
+          </section>
 
-          <div role="status">
-            {status && <div className="mb-4 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-white/65">{status}</div>}
-          </div>
+          <section className="file-name">
+            <h2>{t('settings.fileName')}</h2>
+            <input className="text" value={template} maxLength={120} aria-label={t('settings.template')} aria-describedby="template-note" onChange={(event) => type(event.target.value)} />
+            <p>{t('settings.templatePreview')} <b>{preview}.mp4</b></p>
+            <p id="template-note">{t('settings.templateNote')}</p>
+          </section>
+        </div>
+        <div>
+          <section>
+            <h2>{t('settings.whenDone')}</h2>
+            <Switch label={t('settings.copyWhenDone')} note={t('settings.copyWhenDoneNote')} checked={settings.copy_when_done} onChange={(copy_when_done) => void set({ copy_when_done })} />
+            <Switch label={t('settings.openFolder')} note={t('settings.openFolderNote')} checked={settings.auto_open_output_folder} onChange={(auto_open_output_folder) => void set({ auto_open_output_folder })} />
+          </section>
 
-          <div className="space-y-5">
-            {activeSection === 'editor' && <section>
-              <h2 className="mb-3 text-sm font-medium text-white">{t('settings.sectionEditor')}</h2>
-              <div className="space-y-4">
-                <div className="space-y-1.5 text-[11px] text-white/50">
-                  <p>{t('settings.language')}</p>
-                  <Select
-                    label={t('settings.language')}
-                    value={locale}
-                    options={SUPPORTED_LOCALES.map((value) => ({ value, label: LOCALE_LABELS[value] }))}
-                    onChange={(value) => setLocale(value as Locale)}
-                  />
-                  <span className="block text-[10px] text-white/30">{t('settings.languageDescription')}</span>
-                </div>
-
-                <div className="space-y-1.5 text-[11px] text-white/50">
-                  <p>{t('settings.defaultPreset')}</p>
-                  <Select
-                    label={t('settings.defaultPreset')}
-                    value={settings.default_preset_id}
-                    options={presets.map((preset) => ({ value: preset.id, label: preset.label, description: preset.description }))}
-                    onChange={(default_preset_id) => updateSettings({ default_preset_id })}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
-                  <div><p className="text-xs text-white">{t('settings.keepAudioDefault')}</p><p className="text-[10px] text-white/35">{t('settings.keepAudioDefaultSubtitle')}</p></div>
-                  <Toggle label={t('settings.keepAudioDefault')} checked={settings.keep_audio_default} onChange={(keep_audio_default) => updateSettings({ keep_audio_default })} />
-                </div>
-
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
-                  <div><p className="text-xs text-white">{t('settings.checkUpdates')}</p><p className="text-[10px] text-white/35">{t('settings.checkUpdatesSubtitle')}</p></div>
-                  <Toggle label={t('settings.checkUpdates')} checked={settings.check_updates} onChange={(check_updates) => updateSettings({ check_updates })} />
-                </div>
-              </div>
-            </section>}
-
-            {activeSection === 'timeline' && <div className="h-px bg-white/[0.07]" />}
-
-            {activeSection === 'timeline' && <section>
-              <h2 className="mb-3 text-sm font-medium text-white">{t('settings.sectionTimeline')}</h2>
-              <div className="space-y-4">
-                <label className="block space-y-2 text-[11px] text-white/50"><span className="flex justify-between">{t('settings.timelineThumbnails')} <b className="font-medium text-[#4fc3a1]">{settings.timeline_thumbnail_count}</b></span><Slider min={6} max={24} step={1} value={settings.timeline_thumbnail_count} onChange={(event) => updateSettings({ timeline_thumbnail_count: Number(event.target.value) })} /></label>
-                <label className="block space-y-1.5 text-[11px] text-white/50">{t('settings.outputTemplate')}<input value={settings.output_filename_template} onChange={(event) => updateSettings({ output_filename_template: event.target.value })} className="w-full rounded-md border border-white/10 bg-white/[0.05] px-3 py-2 text-xs text-white outline-none focus:border-[#4fc3a1]" /><span className="block text-[10px] text-white/30">{t('settings.outputTemplateTokens')}</span></label>
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3"><div><p className="text-xs text-white">{t('settings.autoOpenFolder')}</p></div><Toggle label={t('settings.autoOpenFolder')} checked={settings.auto_open_output_folder} onChange={(auto_open_output_folder) => updateSettings({ auto_open_output_folder })} /></div>
-              </div>
-            </section>}
-
-            {activeSection === 'windows' && <div className="h-px bg-white/[0.07]" />}
-
-            {activeSection === 'windows' && <section>
-              <h2 className="mb-3 text-sm font-medium text-white">{t('settings.sectionWindows')}</h2>
-              <div className="mb-4 rounded-lg border border-white/[0.07] bg-white/[0.03] px-3 py-1">
-                {[['FFmpeg', health?.ffmpeg.found], ['FFprobe', health?.ffprobe.found]].map(([label, found]) => (
-                  <div key={label as string} className="flex items-center justify-between border-b border-white/[0.06] py-2 text-[11px] last:border-b-0">
-                    <span className="text-white/50">{label}</span>
-                    <span className={`flex items-center gap-1.5 ${found ? 'text-[#4fc3a1]' : 'text-red-300'}`}>{found ? <CheckCircle2 size={13} /> : <XCircle size={13} />}{found ? t('common.ready') : t('common.missing')}</span>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between border-b border-white/[0.06] py-2 text-[11px] last:border-b-0">
-                  <span className="text-white/50">{t('settings.contextMenu')}</span>
-                  <span className={`flex items-center gap-1.5 ${contextMenuInstalled ? 'text-[#4fc3a1]' : 'text-white/35'}`}>{contextMenuInstalled ? <CheckCircle2 size={13} /> : <XCircle size={13} />}{contextMenuInstalled ? t('common.installed') : t('common.notInstalled')}</span>
-                </div>
-              </div>
-              <p className="mb-3 text-[11px] leading-relaxed text-white/60">{t('settings.contextMenuDescription')}</p>
-              <div className="mb-3 space-y-1.5 text-[11px] text-white/60">
-                <p>{t('settings.menuPreset')}</p>
-                <Select
-                  label={t('settings.menuPreset')}
-                  value={settings.menu_preset_id}
-                  options={presets.filter((preset) => preset.visible).map((preset) => ({ value: preset.id, label: preset.label, description: preset.description }))}
-                  onChange={(menu_preset_id) => updateSettings({ menu_preset_id })}
+          <section className="app">
+            <h2>{t('settings.app')}</h2>
+            <div className="line">
+              <b>{t('settings.language')}</b>
+              <Choices label={t('settings.language')} className="pills" value={locale} choices={SUPPORTED_LOCALES.map((value) => ({ value, content: LOCALE_LABELS[value].replace(/ \(.*/, ''), name: LOCALE_LABELS[value] }))} onChange={setLocale} />
+            </div>
+            <div className="line">
+              <b>{t('settings.openingSize')}</b>
+              <Choices label={t('settings.openingSize')} className="pills" value={settings.default_preset_id} choices={sizes} onChange={(default_preset_id) => void set({ default_preset_id })}><span>MB</span></Choices>
+            </div>
+            <Switch label={t('settings.keepSound')} note={t('settings.keepSoundNote')} checked={settings.keep_audio_default} onChange={(keep_audio_default) => void set({ keep_audio_default })} />
+            <Switch label={t('settings.updates')} note={t('settings.updatesNote')} checked={settings.check_updates} onChange={(check_updates) => void set({ check_updates })} />
+            <label className="line">
+              <b>{t('settings.pictures')}</b>
+              <span className="amount">
+                <input
+                  type="range"
+                  min={6}
+                  max={24}
+                  value={settings.timeline_thumbnail_count}
+                  aria-label={t('settings.pictures')}
+                  style={{ '--at': `${((settings.timeline_thumbnail_count - 6) / 18) * 100}%` } as CSSProperties}
+                  onChange={(event) => void set({ timeline_thumbnail_count: Number(event.target.value) })}
                 />
-                <p className="text-[10px] text-white/45">{t('settings.menuPresetSubtitle')}</p>
-              </div>
-              <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
-                <div><p className="text-xs text-white">{t('settings.copyWhenDone')}</p><p className="text-[10px] text-white/45">{t('settings.copyWhenDoneSubtitle')}</p></div>
-                <Toggle label={t('settings.copyWhenDone')} checked={settings.copy_when_done} onChange={(copy_when_done) => updateSettings({ copy_when_done })} />
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2"><Button onClick={() => void handleContextMenu(true)} className="inline-flex items-center justify-center gap-2 bg-[#1d9e75] text-xs hover:bg-[#188866]"><FolderOpen size={14} />{t('settings.forceInstall')}</Button><Button onClick={() => void handleContextMenu(false)} variant="ghost" className="inline-flex items-center justify-center border border-white/10 bg-white/[0.04] text-xs">{t('settings.removeMenu')}</Button></div>
-            </section>}
-          </div>
-        </main>
+                <b>{settings.timeline_thumbnail_count}</b>
+              </span>
+            </label>
+            <footer className="about">
+              {health && (isBroken
+                ? <p role="alert" className="bad"><TriangleAlert size={18} />{t('errors.ffmpegMissing')}</p>
+                : <p><CheckCircle2 size={18} />{t('settings.partsReady')}</p>)}
+              {version && <p>{t('settings.version', { version })}</p>}
+              <button type="button" className="quiet" onClick={() => openExternalLink('github').catch(console.error)}><ExternalLink size={17} />{t('settings.github')}</button>
+              <button type="button" className="quiet" onClick={() => openExternalLink('donate').catch(console.error)}><HandHeart size={17} />{t('topBar.supportAria')}</button>
+            </footer>
+          </section>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

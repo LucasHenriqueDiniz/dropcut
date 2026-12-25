@@ -15,6 +15,9 @@ type EditorSessionContextValue = {
   setPreset: (value: ClipPresetId) => void;
   format: OutputFormat;
   setFormat: (value: OutputFormat) => void;
+  /** `null` until it is changed for this video: then the setting counts. */
+  keepAudio: boolean | null;
+  setKeepAudio: (value: boolean | null) => void;
   thumbnails: string[];
   setThumbnails: (value: string[]) => void;
   thumbnailCacheKey: string | null;
@@ -32,6 +35,7 @@ export function EditorSessionProvider({ children }: PropsWithChildren) {
   const [currentTime, setCurrentTime] = useState(0);
   const [preset, setPreset] = useState<ClipPresetId>('');
   const [format, setFormat] = useState<OutputFormat>('original');
+  const [keepAudio, setKeepAudio] = useState<boolean | null>(null);
   const [thumbnails, setThumbnails] = useState<string[]>([]);
   const [thumbnailCacheKey, setThumbnailCacheKey] = useState<string | null>(null);
   const [defaultPresetApplied, setDefaultPresetApplied] = useState(false);
@@ -50,6 +54,8 @@ export function EditorSessionProvider({ children }: PropsWithChildren) {
       setPreset,
       format,
       setFormat,
+      keepAudio,
+      setKeepAudio,
       thumbnails,
       setThumbnails,
       thumbnailCacheKey,

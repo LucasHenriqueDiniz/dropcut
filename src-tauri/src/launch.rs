@@ -17,10 +17,14 @@ pub enum Launch {
     Edit(String),
     /// The small progress window alone.
     Compress(Vec<Job>),
+    /// No window: the installer wants the right-click menu to be there at once.
+    Menu,
 }
 
 pub const EDIT_FLAG: &str = "--edit";
 pub const COMPRESS_FLAG: &str = "--background-compress";
+/// Written in `nsis-hooks.nsh` too.
+const MENU_FLAG: &str = "--refresh-menu";
 
 /// Reads the command line, program name included.
 ///
@@ -35,6 +39,9 @@ pub fn read(args: &[String]) -> Launch {
             .cloned()
     };
 
+    if args.iter().any(|arg| arg == MENU_FLAG) {
+        return Launch::Menu;
+    }
     if let Some(path) = value(EDIT_FLAG) {
         return Launch::Edit(path);
     }
@@ -117,5 +124,11 @@ mod tests {
             Launch::Edit(r"C:\a.mp4".to_string())
         );
         assert_eq!(launch(&["--edit"]), Launch::Window);
+    }
+
+    #[test]
+    fn the_installer_asks_for_the_menu_alone() {
+        assert_eq!(launch(&[MENU_FLAG]), Launch::Menu);
+        assert!(include_str!("../nsis-hooks.nsh").contains(MENU_FLAG));
     }
 }

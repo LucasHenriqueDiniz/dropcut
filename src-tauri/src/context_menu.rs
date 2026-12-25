@@ -59,6 +59,29 @@ fn words(locale: &str) -> Words {
     }
 }
 
+/// The menu can be there before the app was ever opened, and so before it knows
+/// the language of the person. Windows does.
+#[cfg(windows)]
+fn windows_language() -> &'static str {
+    use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+    // SAFETY: only returns a number.
+    language_of(unsafe { GetUserDefaultUILanguage() })
+}
+
+#[cfg(not(windows))]
+fn windows_language() -> &'static str {
+    language_of(0)
+}
+
+/// The low ten bits are the language, and the others the country.
+fn language_of(id: u16) -> &'static str {
+    match id & 0x3ff {
+        0x16 => "pt-BR",
+        0x0a => "es",
+        _ => "en",
+    }
+}
+
 /// Explorer reads one "&" as the mark of a shortcut key and hides it.
 fn shown(label: &str) -> String {
     label.replace('&', "&&")
@@ -133,10 +156,14 @@ pub fn refresh(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let locale = match settings.locale.as_str() {
+        "" => windows_language(),
+        chosen => chosen,
+    };
     let entries = menu_entries(
         &presets::load_presets(app),
         &settings.menu_preset_id,
-        &settings.locale,
+        locale,
         &exe.display().to_string(),
     );
     if registry::matches(&entries) {
@@ -335,6 +362,16 @@ mod tests {
     use crate::presets::default_presets;
 
     const EXE: &str = r"C:\DropCut\dropcut.exe";
+
+    #[test]
+    fn the_language_of_windows_is_understood_from_any_country() {
+        // Brazil, Portugal, Spain, Mexico, the United States and Japan.
+        let ids = [0x0416, 0x0816, 0x0c0a, 0x080a, 0x0409, 0x0411];
+        assert_eq!(
+            ids.map(language_of),
+            ["pt-BR", "pt-BR", "es", "es", "en", "en"]
+        );
+    }
 
     #[test]
     fn the_discord_size_is_outside_and_the_rest_is_inside() {

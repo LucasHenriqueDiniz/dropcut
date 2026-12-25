@@ -5,9 +5,11 @@
 SetCompressorDictSize 128
 
 !macro NSIS_HOOK_POSTINSTALL
-  ; Context menu entries are registered dynamically by the app itself on first
-  ; launch (src-tauri/src/context_menu.rs), keyed to the user's actual presets
-  ; instead of a fixed pair baked into the installer.
+  ; The app writes the right-click menu itself (src-tauri/src/context_menu.rs),
+  ; because the sizes, the language and whether to have it at all belong to the
+  ; user. It opens no window for this. Without it the menu would only be there
+  ; after the app is opened once, which someone who only uses the menu never does.
+  ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --refresh-menu'
 !macroend
 
 ; Removes every right-click entry DropCut ever made, under any file type.

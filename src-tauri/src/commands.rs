@@ -11,13 +11,15 @@ use crate::output;
 use crate::presets::{self, ClipPreset};
 use crate::quality;
 use crate::settings::{self, AppSettings};
+use crate::small_window;
+use crate::taskbar;
 use crate::video_encode::{self, EncodeRequest, ExportProgress};
 use crate::video_probe::{self, VideoMetadata};
 use crate::OpenedWith;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 #[cfg(windows)]
 use crate::ffmpeg::{CREATE_NO_WINDOW, IN_THE_BACKGROUND};
@@ -93,38 +95,87 @@ fn make_thumbnails(
         };
         let out_path = out_dir.join(format!("thumb_{index:02}.jpg"));
 
-        let mut command = Command::new(&ffmpeg);
-        command
-            .arg("-hide_banner")
-            .arg("-loglevel")
-            .arg("error")
-            .arg("-y")
-            .arg("-ss")
-            .arg(format!("{time:.3}"))
-            .arg("-i")
-            .arg(input_path)
-            .arg("-frames:v")
-            .arg("1")
-            .arg("-vf")
-            .arg("scale=160:90:force_original_aspect_ratio=increase,crop=160:90")
-            .arg(&out_path);
-
-        #[cfg(windows)]
-        command.creation_flags(IN_THE_BACKGROUND);
-
-        let output = command.output().map_err(|e| e.to_string())?;
-        if !output.status.success() {
-            let err = String::from_utf8_lossy(&output.stderr);
-            emit_log(app, "ERROR", &format!("Thumbnail failed: {}", err));
-            continue;
-        }
-
-        if out_path.exists() {
-            thumbnails.push(out_path.to_string_lossy().to_string());
+        match take_picture(&ffmpeg, input_path, time, 160, &out_path) {
+            Ok(()) => thumbnails.push(out_path.to_string_lossy().to_string()),
+            Err(error) => emit_log(app, "ERROR", &format!("Thumbnail failed: {error}")),
         }
     }
 
     Ok(thumbnails)
+}
+
+/// One small picture of the video, at this second, 16 wide by 9 high.
+fn take_picture(
+    ffmpeg: &Path,
+    video: &str,
+    second: f64,
+    width: u32,
+    picture: &Path,
+) -> Result<(), String> {
+    let size = format!("{width}:{}", width * 9 / 16);
+    let mut command = Command::new(ffmpeg);
+    command
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-ss"])
+        .arg(format!("{second:.3}"))
+        .arg("-i")
+        .arg(video)
+        .args(["-frames:v", "1", "-vf"])
+        .arg(format!(
+            "scale={size}:force_original_aspect_ratio=increase,crop={size}"
+        ))
+        .arg(picture);
+
+    #[cfg(windows)]
+    command.creation_flags(IN_THE_BACKGROUND);
+
+    let output = command.output().map_err(|error| error.to_string())?;
+    if !output.status.success() || !picture.exists() {
+        return Err(String::from_utf8_lossy(&output.stderr).to_string());
+    }
+    Ok(())
+}
+
+/// The picture of a finished export, for the list of the last ones. It is taken
+/// once and kept with the other thumbnails.
+#[tauri::command]
+pub async fn export_picture(app: AppHandle, output_path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let entry = finished_export(&app, &output_path)?;
+        let folder = std::env::temp_dir()
+            .join("dropcut-thumbnails")
+            .join("exports");
+        let picture = folder.join(format!("{}.jpg", entry.id));
+        if !picture.exists() {
+            let ffmpeg = ffmpeg::resolve_ffmpeg_path().ok_or("FFmpeg not found".to_string())?;
+            fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+            let second = (entry.duration_seconds / 3.0).min(20.0);
+            take_picture(&ffmpeg, &entry.output_path, second, 640, &picture)?;
+        }
+        Ok(picture.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Puts a finished export on the clipboard again, ready for Ctrl+V.
+#[tauri::command]
+pub async fn copy_export(app: AppHandle, output_path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let entry = finished_export(&app, &output_path)?;
+        clipboard::copy_files(&[PathBuf::from(entry.output_path)])
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Only files that DropCut made: the window cannot ask for any other.
+fn finished_export(app: &AppHandle, output_path: &str) -> Result<HistoryEntry, String> {
+    crate::history::load_history(app)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .find(|entry| entry.output_path == output_path)
+        .ok_or_else(|| "This file is not in the history".to_string())
 }
 
 #[tauri::command]
@@ -148,6 +199,7 @@ pub async fn probe_video(
 #[tauri::command]
 pub async fn start_encode(
     app: AppHandle,
+    window: WebviewWindow,
     slot: State<'_, ExportSlot>,
     request: EncodeRequest,
 ) -> Result<(), DropCutError> {
@@ -162,6 +214,7 @@ pub async fn start_encode(
     std::thread::spawn(move || {
         let _guard = guard;
         let report = |progress: ExportProgress| {
+            taskbar::show(&window, &progress);
             let _ = app.emit(video_encode::PROGRESS_EVENT, progress);
         };
         let outcome =
@@ -214,6 +267,25 @@ pub fn estimate_export(
         keep_audio,
         quality::SourceLimits::new(&shape, source_fps.unwrap_or_default()),
     )
+}
+
+/// How long a clip can be and still come out with each of these heights.
+#[tauri::command]
+pub async fn longest_clips(
+    target_mib: f64,
+    heights: Vec<u32>,
+    keep_audio: bool,
+    source_width: u32,
+    source_height: u32,
+    source_fps: Option<f64>,
+    format: String,
+) -> Vec<f64> {
+    let shape = FrameShape::new(&format, source_width, source_height);
+    let source = quality::SourceLimits::new(&shape, source_fps.unwrap_or_default());
+    heights
+        .into_iter()
+        .map(|height| quality::longest_clip(target_mib, height, keep_audio, source))
+        .collect()
 }
 
 #[tauri::command]
@@ -304,10 +376,18 @@ pub fn open_export_folder(output_path: String) -> Result<(), String> {
     }
 
     let mut command = Command::new("explorer.exe");
-    command.arg(folder);
-
     #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW);
+    {
+        command.creation_flags(CREATE_NO_WINDOW);
+        // Explorer reads its own command line: the quotes go around the path only.
+        if path.is_file() {
+            command.raw_arg(format!("/select,\"{}\"", path.display()));
+        } else {
+            command.arg(folder);
+        }
+    }
+    #[cfg(not(windows))]
+    command.arg(folder);
 
     command.spawn().map_err(|e| e.to_string())?;
     Ok(())
@@ -344,8 +424,13 @@ pub fn take_opened_video(opened_with: State<OpenedWith>) -> Option<String> {
 
 /// What the small window has to show. It opens after the work has started.
 #[tauri::command]
+pub fn show_small_window(window: WebviewWindow) -> Result<(), String> {
+    small_window::show(&window).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn get_batch(batch: State<Batch>) -> Snapshot {
-    batch.snapshot()
+    batch.attend()
 }
 
 #[tauri::command]
@@ -358,6 +443,79 @@ pub fn cancel_batch(batch: State<Batch>, slot: State<ExportSlot>) {
 #[tauri::command]
 pub fn close_batch(batch: State<Batch>) -> bool {
     batch.close()
+}
+
+/// Tries the videos that failed again.
+#[tauri::command]
+pub fn retry_batch(batch: State<Batch>) -> bool {
+    batch.retry()
+}
+
+/// A picture of one of the videos of the small window.
+#[tauri::command]
+pub async fn batch_picture(batch: State<'_, Batch>, index: usize) -> Result<String, String> {
+    let input = batch.input(index).ok_or("There is no such video")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let ffmpeg = ffmpeg::resolve_ffmpeg_path().ok_or("FFmpeg not found")?;
+        let base = std::env::temp_dir().join("dropcut-thumbnails");
+        remove_old_thumbnails(&base);
+        let folder = base.join(format!("menu-{}", std::process::id()));
+        fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let picture = folder.join(format!("{index}.jpg"));
+        let input = input.to_string_lossy();
+        // The first pictures of a recording are often black, but a clip can be
+        // shorter than that.
+        take_picture(&ffmpeg, &input, 1.5, 320, &picture)
+            .or_else(|_| take_picture(&ffmpeg, &input, 0.0, 320, &picture))?;
+        Ok(picture.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Follows the mouse with the finished videos, until the person lets them go
+/// over a chat or a folder. Returns whether somebody took them.
+#[tauri::command]
+pub async fn drag_batch(window: WebviewWindow, batch: State<'_, Batch>) -> Result<bool, String> {
+    let paths: Vec<PathBuf> = batch
+        .finished()
+        .into_iter()
+        .filter(|path| path.is_file())
+        .collect();
+    drag(window, paths).await
+}
+
+#[cfg(windows)]
+async fn drag(window: WebviewWindow, paths: Vec<PathBuf>) -> Result<bool, String> {
+    let (tell, told) = tokio::sync::oneshot::channel();
+    let handle = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
+    window
+        .run_on_main_thread(move || {
+            let window = windows::Win32::Foundation::HWND(handle as *mut _);
+            let _ = tell.send(crate::drag_out::drag(window, &paths));
+        })
+        .map_err(|error| error.to_string())?;
+    told.await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(windows))]
+async fn drag(_window: WebviewWindow, _paths: Vec<PathBuf>) -> Result<bool, String> {
+    Ok(false)
+}
+
+/// Opens the window of DropCut with one of the videos of the small one, to cut it.
+#[tauri::command]
+pub fn open_in_editor(batch: State<Batch>, index: usize) -> Result<(), String> {
+    let input = batch.input(index).ok_or("There is no such video")?;
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    Command::new(exe)
+        .arg(crate::launch::EDIT_FLAG)
+        .arg(input)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

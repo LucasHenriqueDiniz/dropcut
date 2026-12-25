@@ -1,0 +1,40 @@
+/* The small window of the right-click menu, 480 by 180, in the colours of the bench. */
+.corner { position: relative; width: 480px; height: 180px; overflow: hidden; background: #1d1440; color: var(--text); font: 650 15px/1.3 Figtree, 'Segoe UI', sans-serif; }
+.corner canvas { position: absolute; inset: 0; width: 480px; height: 180px; }
+.corner section { position: absolute; z-index: 5; left: 20px; top: 20px; pointer-events: none; }
+.corner h1 { font: 850 43px/0.95 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.corner p { margin-top: 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.corner.work p { max-width: 212px; white-space: normal; }
+.corner .grab { position: absolute; z-index: 5; left: 14px; top: 18px; width: 156px; height: 92px; border-radius: 16px; background: none; cursor: grab; rotate: -4deg; }
+
+/* The words of the end come in after the video has landed. */
+.corner.ended section { left: 186px; right: 12px; }
+.corner.done.ended, .corner.fits.ended { color: var(--ink); }
+.corner.ended h1 { font-size: 32px; animation: come 0.35s 0.1s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.corner.ended p { margin-top: 5px; animation: come 0.35s 0.16s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes come { from { translate: 0 12px; opacity: 0; } }
+.corner .paste { position: fixed; left: 20px; bottom: 38px; margin: 0; font-size: 16px; font-weight: 750; animation-delay: 0.05s !important; animation-duration: 0.1s !important; }
+.corner kbd { display: inline-block; margin: 0 4px 0 0; padding: 2px 9px 4px; border-radius: 8px; background: #fff; box-shadow: inset 0 -4px 0 #cfc6dd; color: var(--ink); font: 800 15px/1.25 Figtree, sans-serif; animation: press 0.8s 0.04s 2 both; }
+.corner kbd + kbd { animation-delay: 0.1s; }
+@keyframes press { 0%, 60%, 100% { translate: 0 0; box-shadow: inset 0 -4px 0 #cfc6dd; } 25%, 38% { translate: 0 3px; box-shadow: inset 0 -1px 0 #cfc6dd; background: #ffe48f; } }
+.corner.error.ended section { left: 20px; }
+.corner .why { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; white-space: normal; pointer-events: auto; }
+.corner.error .why { max-width: 218px; }
+.corner.done.ended h1 { font-size: 30px; }
+/* Three videos open like a fan, wider than one. */
+.corner.done.fanned.ended section { left: 200px; }
+.corner.done.fanned.ended h1 { font-size: 27px; }
+.corner.mixed.ended:not(.error) h1 { font-size: 24px; }
+.corner.mixed.fanned.ended:not(.error) h1 { font-size: 20px; }
+.corner.mixed.ended:not(.error) section > p:not(.paste) { margin-top: 10px; }
+/* What went wrong, on the dark road, where the line of the progress was. */
+.corner .road { position: absolute; z-index: 5; inset: auto 0 0; display: block; height: 28px; margin: 0; padding: 3px 18px; background: var(--forest); color: var(--text); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.corner.cancelled.ended section { left: 20px; }
+
+.corner nav { position: absolute; z-index: 6; right: 8px; top: 8px; display: flex; gap: 6px; }
+.corner nav button { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 13px; background: rgb(18 13 27 / 0.42); color: var(--text); }
+.corner nav button:hover { background: rgb(18 13 27 / 0.8); }
+.corner.done.ended nav button, .corner.fits.ended nav button { background: rgb(18 13 27 / 0.86); }
+.corner nav button:disabled { opacity: 0.5; }
+.corner :focus-visible { outline: 3px solid var(--sunny); outline-offset: 2px; }
+.corner.fits.ended :focus-visible { outline-color: var(--violet); }
