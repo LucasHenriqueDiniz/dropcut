@@ -25,6 +25,7 @@
 .corner.done.fanned.ended section { left: 200px; }
 .corner.done.fanned.ended h1 { font-size: 27px; }
 .corner.mixed.ended:not(.error) h1 { font-size: 24px; }
+.corner.mixed.fanned.ended:not(.error) h1 { font-size: 20px; }
 .corner.mixed.ended:not(.error) section > p:not(.paste) { margin-top: 10px; }
 /* What went wrong, on the dark road, where the line of the progress was. */
 .corner .road { position: absolute; z-index: 5; inset: auto 0 0; display: block; height: 28px; margin: 0; padding: 3px 18px; background: var(--forest); color: var(--text); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
