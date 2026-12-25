@@ -1,0 +1,51 @@
+name: Filming DropCut on Windows
+on:
+  push:
+    branches: ["proof/site"]
+permissions: { contents: read, actions: read }
+concurrency: { group: site-proof, cancel-in-progress: true }
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: LucasHenriqueDiniz/dropcut-website, ref: feat/new-app }
+      - id: key
+        run: echo "hash=$(cat src/scene/*.js scripts/render-clip.mjs | sha256sum | cut -c1-16)" >> $GITHUB_OUTPUT
+      - id: cache
+        uses: actions/cache@v4
+        with: { path: clip, key: "clip-${{ steps.key.outputs.hash }}" }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          npm ci --no-audit --no-fund && npx playwright install --only-shell chromium
+          node scripts/render-clip.mjs video clip/clip.mp4 69
+      - uses: actions/upload-artifact@v4
+        with: { name: clip, path: clip, compression-level: 0 }
+  site:
+    needs: clip
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: "${{ runner.temp }}/in", run-id: "51849702547", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: clip, path: "${{ runner.temp }}/in" }
+      - shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          ./win/motion.ps1
+          Start-Process "$env:RUNNER_TEMP\in\camera.exe" -ArgumentList "/S" -Wait
+          New-Item -ItemType Directory -Force C:\cap | Out-Null; Copy-Item sitecap\capture.mjs C:\cap; Copy-Item bw\clip.mp4 C:\cap\zombie.mp4; Copy-Item "$env:RUNNER_TEMP\in\clip.mp4" C:\cap\capy.mp4; Set-Location C:\cap
+          npm init -y | Out-Null; npm install --no-audit --no-fund playwright-core@1.66.1 | Out-Null
+          node capture.mjs C:\cap C:\cap\out
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: site, path: "C:/cap/out", compression-level: 1 }
