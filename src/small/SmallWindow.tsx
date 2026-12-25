@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'rea
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { FolderOpen, RotateCcw, Scissors, X } from 'lucide-react';
-import { batchPicture, cancelBatch, closeBatch, dragBatch, getBatch, listenToBatch, openExportFolder, openInEditor, retryBatch } from '../lib/tauri';
+import { batchPicture, cancelBatch, closeBatch, dragBatch, getBatch, listenToBatch, openExportFolder, openInEditor, retryBatch, showSmallWindow } from '../lib/tauri';
 import { errorText, isOverTarget, isRunning, type Batch, type BatchItem } from '../lib/exportProgress';
 import { formatBytes, formatExactBytes, formatLength } from '../lib/format';
 import { useLocale } from '../lib/locale';
@@ -180,7 +180,7 @@ export function SmallWindow() {
       isShown = true;
       document.getElementById('boot-splash')?.remove();
       paint(performance.now());
-      void getCurrentWindow().show();
+      void showSmallWindow().catch(console.error);
       request = requestAnimationFrame(frame);
     };
     const unlisten = listenToBatch(update);

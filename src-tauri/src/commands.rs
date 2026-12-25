@@ -11,6 +11,7 @@ use crate::output;
 use crate::presets::{self, ClipPreset};
 use crate::quality;
 use crate::settings::{self, AppSettings};
+use crate::small_window;
 use crate::taskbar;
 use crate::video_encode::{self, EncodeRequest, ExportProgress};
 use crate::video_probe::{self, VideoMetadata};
@@ -422,6 +423,11 @@ pub fn take_opened_video(opened_with: State<OpenedWith>) -> Option<String> {
 }
 
 /// What the small window has to show. It opens after the work has started.
+#[tauri::command]
+pub fn show_small_window(window: WebviewWindow) -> Result<(), String> {
+    small_window::show(&window).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn get_batch(batch: State<Batch>) -> Snapshot {
     batch.snapshot()

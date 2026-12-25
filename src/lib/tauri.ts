@@ -82,6 +82,8 @@ export const longestClips = (targetMib: number, heights: number[], keepAudio: bo
 /** The video "Open in the editor" was clicked on. Only the first call gets it. */
 export const takeOpenedVideo = () => invoke<string | null>('take_opened_video');
 
+/** Without taking the keyboard from what the person is doing. */
+export const showSmallWindow = () => invoke<void>('show_small_window');
 export const getBatch = () => invoke<Batch>('get_batch');
 export const cancelBatch = () => invoke<void>('cancel_batch');
 /** Resolves to whether the window may close: another file may have come in. */

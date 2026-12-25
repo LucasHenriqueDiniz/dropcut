@@ -444,8 +444,11 @@ for (const locale of ['en', 'pt-BR', 'es']) {
     assert.equal(await page.evaluate(() => document.documentElement.lang), locale);
     const session = await page.context().newCDPSession(page);
     const nameless = async (where: string) => {
-      const { nodes } = await session.send('Accessibility.getFullAXTree');
-      const controls = nodes.filter((node) => !node.ignored && /^(button|link|slider|switch|checkbox|radio|radiogroup|textbox|spinbutton|dialog|progressbar)$/i.test(node.role?.value ?? ''));
+      const read = async () => (await session.send('Accessibility.getFullAXTree')).nodes
+        .filter((node) => !node.ignored && /^(button|link|slider|switch|checkbox|radio|radiogroup|textbox|spinbutton|dialog|progressbar)$/i.test(node.role?.value ?? ''));
+      let controls = await read();
+      // On a busy machine the screen can be there before the browser has listed it.
+      for (let i = 0; i < 20 && controls.length <= 5; i += 1) { await page.waitForTimeout(100); controls = await read(); }
       assert.ok(controls.length > 5, `${where}: only ${controls.length} controls`);
       return controls.filter((node) => !node.name?.value).map((node) => `${where}: ${node.role?.value}`);
     };

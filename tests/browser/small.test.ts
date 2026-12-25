@@ -82,7 +82,7 @@ const tell = async (page: Page, items: Item[]) => {
 test('it shows itself, tells how far it is and can be stopped', async () => {
   const { page, problems, wasAsked } = await open([item('zombie', 'encoding', 40)]);
   await page.clock.runFor(1500);
-  assert.equal(await wasAsked('plugin:window|show'), 1);
+  assert.equal(await wasAsked('show_small_window'), 1);
   const bar = page.getByRole('progressbar', { name: 'zombie.mp4' });
   assert.ok(Number(await bar.getAttribute('aria-valuenow')) > 10);
   await page.getByRole('button', { name: 'Cancel' }).click();

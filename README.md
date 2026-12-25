@@ -1,10 +1,12 @@
 <p align="center">
-  <img src=".github/banner.png" alt="DropCut" width="100%" />
+  <img src=".github/banner.png" alt="DropCut: any video in the Discord limit. Right-click, 20 MB, done." width="100%" />
 </p>
 
 # DropCut
 
-DropCut is a local Windows video compressor and trimmer built with Tauri, React, and FFmpeg.
+Discord refused your video? Right-click the file, pick 20 MB, done. DropCut is a free Windows app that cuts and compresses videos on your own PC, built with Tauri, React, and FFmpeg.
+
+More about it at [dropcut.pages.dev](https://dropcut.pages.dev).
 
 ## Download
 
@@ -16,12 +18,13 @@ The installer is not signed, so Windows shows a warning: click **More info**, th
 
 ## Features
 
-- Compress videos locally with built-in FFmpeg.
-- Trim clips before exporting.
-- Use Discord-ready presets.
+- **Right-click a video**, or many at once, and pick “Compress for Discord (20 MB)”. A small window in the corner shows how much is left. In Windows 11 the entry is inside “Show more options”.
+- **Paste it.** The finished video is already copied: press Ctrl+V in the chat, or drag it from the small window.
+- **Cut it first**, if you want: open the video in the app, pull the ends of the timeline and pick a size. The app says how the quality will come out before you compress.
+- 10, 20, 50 and 500 MB, or any other number.
 - Everything happens on your PC: no account, no telemetry, and the video never leaves the computer.
 - Tells you when there is a new version. Once a day it asks GitHub which one is the latest, sends nothing about you, and can be turned off in the settings.
-- Add Windows Explorer context menu shortcuts.
+- In English, Portuguese and Spanish.
 
 ## Development
 

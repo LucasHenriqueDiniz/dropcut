@@ -123,6 +123,7 @@ pub fn run(args: Vec<String>) {
             commands::set_context_menu,
             commands::is_context_menu_installed,
             commands::take_opened_video,
+            commands::show_small_window,
             commands::get_batch,
             commands::cancel_batch,
             commands::close_batch,

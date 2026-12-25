@@ -26,15 +26,38 @@ pub fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 
     if let Some(monitor) = clicked_monitor(app) {
         let area = monitor.work_area();
-        window.set_position(corner(
+        let place = corner(
             (area.position.x, area.position.y),
             (area.size.width, area.size.height),
             monitor.scale_factor(),
+        );
+        // Windows counts an edge that nobody sees as part of the window.
+        let (outer, inner) = (window.outer_position()?, window.inner_position()?);
+        window.set_position(PhysicalPosition::new(
+            place.x - (inner.x - outer.x),
+            place.y - (inner.y - outer.y),
         ))?;
     }
     #[cfg(windows)]
     round(&window);
     Ok(window)
+}
+
+/// `WebviewWindow::show` would also bring it to the front with the keyboard, and
+/// what the person is typing somewhere else would go to it.
+#[cfg(windows)]
+pub fn show(window: &WebviewWindow) -> tauri::Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+    // SAFETY: the handle comes from a window that is alive for this call.
+    unsafe {
+        let _ = ShowWindow(window.hwnd()?, SW_SHOWNOACTIVATE);
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn show(window: &WebviewWindow) -> tauri::Result<()> {
+    window.show()
 }
 
 /// The menu was opened with the mouse, so the mouse is still on the right screen.
