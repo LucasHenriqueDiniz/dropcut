@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod child_job;
 mod commands;
 mod context_menu;
 mod errors;

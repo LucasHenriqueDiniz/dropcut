@@ -48,6 +48,7 @@ const TRANSLATED_ERRORS = [
   'replacesSource',
   'busy',
   'diskFull',
+  'folderMissing',
   'writeDenied',
 ] as const;
 

@@ -165,6 +165,7 @@ export const en = {
     replacesSource: 'Pick another name. Saving over the original would destroy it.',
     busy: 'An export is already running.',
     diskFull: 'The disk is full. Free up some space and export again.',
+    folderMissing: 'The folder for the new video is not there anymore. Check the drive or the network and try again.',
     writeDenied: 'Windows did not let DropCut save in this folder. Pick another one.',
   },
   progress: {

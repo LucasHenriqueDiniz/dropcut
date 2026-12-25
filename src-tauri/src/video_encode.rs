@@ -1,3 +1,5 @@
+#[cfg(windows)]
+use crate::child_job;
 use crate::errors::{DropCutError, Result};
 use crate::export_queue;
 use crate::export_slot::ExportSlot;
@@ -50,6 +52,10 @@ pub struct EncodeRequest {
     /// Whether the clip keeps its sound at all. The bitrate is never the user's
     /// to pick; it is whatever the size budget can spare.
     pub keep_audio: bool,
+    /// The save window asks before replacing a file. The right-click menu asks
+    /// nothing, so it may only create new ones.
+    #[serde(default)]
+    pub keep_existing: bool,
 }
 
 /// What the interface is told while an export runs. The state is a field of its
@@ -265,11 +271,13 @@ fn run_export(
 ) -> Result<ExportResult> {
     let ffmpeg = ffmpeg::resolve_ffmpeg_path().ok_or(DropCutError::FfmpegNotFound)?;
     let target = validate(request)?;
-    report(ExportProgress::running(ExportState::Encoding, 0.0));
 
+    // Nothing is said before the turn comes: the windows of the exports that
+    // wait stay hidden, and any other state would show them all at once.
     let _turn = export_queue::wait_for_turn(slot, || {
         report(ExportProgress::running(ExportState::Queued, 0.0));
     })?;
+    report(ExportProgress::running(ExportState::Encoding, 0.0));
 
     let job = plan_encode(request, meta);
     let staged = StagedOutput::create(target)?;
@@ -327,7 +335,7 @@ fn run_export(
         );
     }
     slot.check_cancelled()?;
-    let output_path = staged.commit()?;
+    let output_path = staged.commit(!request.keep_existing)?;
     Ok(ExportResult {
         output_path: output_path.to_string_lossy().to_string(),
         output_bytes,
@@ -375,6 +383,8 @@ fn run_ffmpeg(
         .map_err(|e| DropCutError::Message(format!("Failed to spawn FFmpeg: {e}")))?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
+    #[cfg(windows)]
+    child_job::end_with_the_app(&child);
     slot.attach(child);
 
     // Read on its own thread: a full pipe would freeze FFmpeg halfway.
@@ -517,6 +527,7 @@ mod real_ffmpeg_tests {
             end_seconds: seconds,
             format: "original".to_string(),
             keep_audio: true,
+            keep_existing: false,
         }
     }
 
@@ -532,6 +543,7 @@ mod real_ffmpeg_tests {
             end_seconds: meta.duration_seconds,
             format: format.to_string(),
             keep_audio: true,
+            keep_existing: false,
         };
         let exported =
             run_export(&request, &meta, &ExportSlot::default(), &|_| {}).expect("the export works");

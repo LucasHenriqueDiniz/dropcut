@@ -26,6 +26,8 @@ pub enum DropCutError {
     Cancelled,
     #[error("There is no space left on the disk")]
     DiskFull,
+    #[error("The folder {0} is not there anymore")]
+    FolderMissing(String),
     #[error("Windows did not allow writing to {0}")]
     WriteDenied(String),
     #[error("{0}")]
@@ -46,6 +48,7 @@ impl DropCutError {
             Self::Busy => "busy",
             Self::Cancelled => "cancelled",
             Self::DiskFull => "diskFull",
+            Self::FolderMissing(_) => "folderMissing",
             Self::WriteDenied(_) => "writeDenied",
             Self::Message(_) => "other",
         }
@@ -53,12 +56,24 @@ impl DropCutError {
 
     /// Turns a failed write into something the user can act on.
     pub fn from_write(error: &std::io::Error, path: &std::path::Path) -> Self {
-        // 112 and 39 are ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL.
-        if cfg!(windows) && matches!(error.raw_os_error(), Some(112 | 39)) {
-            return Self::DiskFull;
+        let place = path.display().to_string();
+        if cfg!(windows) {
+            match error.raw_os_error() {
+                // ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL
+                Some(39 | 112) => return Self::DiskFull,
+                // ERROR_WRITE_PROTECT
+                Some(19) => return Self::WriteDenied(place),
+                // The drive or the network share is gone: ERROR_INVALID_DRIVE,
+                // NOT_READY, REM_NOT_LIST, BAD_NETPATH, UNEXP_NET_ERR,
+                // NETNAME_DELETED, BAD_NET_NAME.
+                Some(15 | 21 | 51 | 53 | 59 | 64 | 67) => return Self::FolderMissing(place),
+                _ => {}
+            }
         }
-        if error.kind() == std::io::ErrorKind::PermissionDenied {
-            return Self::WriteDenied(path.display().to_string());
+        match error.kind() {
+            std::io::ErrorKind::PermissionDenied => return Self::WriteDenied(place),
+            std::io::ErrorKind::NotFound => return Self::FolderMissing(place),
+            _ => {}
         }
         Self::Message(format!("Could not write {}: {error}", path.display()))
     }
@@ -74,3 +89,23 @@ impl Serialize for DropCutError {
 }
 
 pub type Result<T> = std::result::Result<T, DropCutError>;
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_write_says_what_to_do() {
+        let code = |raw: i32| {
+            let error = std::io::Error::from_raw_os_error(raw);
+            DropCutError::from_write(&error, std::path::Path::new(r"E:\clips")).code()
+        };
+        assert_eq!(code(112), "diskFull");
+        assert_eq!(code(5), "writeDenied");
+        assert_eq!(code(19), "writeDenied");
+        assert_eq!(code(3), "folderMissing");
+        assert_eq!(code(21), "folderMissing");
+        assert_eq!(code(53), "folderMissing");
+        assert_eq!(code(1), "other");
+    }
+}

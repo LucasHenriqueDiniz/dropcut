@@ -164,6 +164,7 @@ export const es: TranslationSchema = {
     replacesSource: 'Elige otro nombre. Guardar encima del original lo destruiría.',
     busy: 'Ya hay una exportación en curso.',
     diskFull: 'El disco está lleno. Libera espacio y exporta de nuevo.',
+    folderMissing: 'La carpeta donde se iba a guardar el vídeo ya no está disponible. Revisa el disco o la red e inténtalo de nuevo.',
     writeDenied: 'Windows no dejó que DropCut guardara en esta carpeta. Elige otra.',
   },
   progress: {
