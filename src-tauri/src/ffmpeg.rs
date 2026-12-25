@@ -32,15 +32,13 @@ fn resolve_binary(name: &str) -> Option<PathBuf> {
         }
     }
 
-    // 2. Try dev paths used by Tauri's externalBin convention.
-    let dev_paths = [
-        PathBuf::from("src-tauri").join(&sidecar_name),
-        PathBuf::from(&sidecar_name),
-    ];
-
-    for path in &dev_paths {
+    // 2. Development builds and tests use the binaries of the repository. Not in
+    // a release: Explorer starts the app inside the folder of the clicked video,
+    // so a relative path would run whatever that folder contains.
+    if cfg!(debug_assertions) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(&sidecar_name);
         if path.exists() {
-            return Some(path.clone());
+            return Some(path);
         }
     }
 
