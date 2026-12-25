@@ -48,8 +48,9 @@ const CANDIDATE_HEIGHTS: &[u32] = &[1080, 900, 720, 600, 540, 480, 432, 360, 288
 /// Frame rates worth considering. Anything under 24 reads as broken motion
 /// rather than as lower quality, which `motion_score` is what encodes.
 const CANDIDATE_FPS: &[u32] = &[60, 50, 30, 24, 20, 15];
-/// Frame rates that do not divide the source drop or repeat frames unevenly,
-/// which shows as a hitch every second. Too fast to notice from 48 fps up.
+/// Frame rates that do not divide the source drop frames unevenly, which shows
+/// as a hitch many times a second. Sources from 100 fps up are exempt: there the
+/// hitch lasts less than a hundredth of a second.
 const UNEVEN_MOTION_PENALTY: f64 = 0.9;
 
 /// Smallest audio track still worth carrying. AAC-LC at 20 kbps mono is thin
@@ -221,7 +222,7 @@ fn candidate_fps(source: u32) -> Vec<u32> {
 }
 
 fn evenness_score(fps: u32, source_fps: u32) -> f64 {
-    if fps >= 48 || source_fps % fps == 0 {
+    if source_fps >= 100 || source_fps % fps == 0 {
         1.0
     } else {
         UNEVEN_MOTION_PENALTY
@@ -515,10 +516,18 @@ mod tests {
         }
     }
 
-    /// 25 fps exported at 24 drops one frame every second.
+    /// 25 fps exported at 24 drops one frame every second, and 60 at 50 ten.
     #[test]
-    fn keeps_european_frame_rates() {
-        for (source_fps, target) in [(25, 10.0), (25, 500.0), (50, 500.0), (48, 500.0)] {
+    fn frames_stay_evenly_spaced() {
+        for (source_fps, target) in [
+            (25, 10.0),
+            (25, 500.0),
+            (48, 500.0),
+            (50, 20.0),
+            (60, 20.0),
+            (60, 5.0),
+            (60, 500.0),
+        ] {
             let source = SourceLimits {
                 fps: source_fps,
                 ..SourceLimits::default()
