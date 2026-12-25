@@ -1,0 +1,28 @@
+name: Rehearsal of the PC test
+on: { push: { branches: ["proof/pc-030"] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: pc-030, cancel-in-progress: true }
+jobs:
+  pc:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: "${{ runner.temp }}/in", run-id: "51853831097", github-token: "${{ github.token }}" }
+      - shell: powershell
+        run: |
+          $old = "$env:RUNNER_TEMP\old.exe"; Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/download/v0.1.3/DropCut_0.1.3_x64-setup.exe -OutFile $old -UseBasicParsing
+          Start-Process $old -ArgumentList "/S" -Wait
+          $cfg = "$env:APPDATA\com.dropcut.desktop"; New-Item -ItemType Directory -Force $cfg | Out-Null; $u = New-Object Text.UTF8Encoding $false
+          [IO.File]::WriteAllText("$cfg\settings.json", '{"default_output":"same_folder","default_format":"original","keep_audio_default":true,"default_preset_id":"discord-nitro","auto_open_output_folder":false,"output_filename_template":"{target}mb_{name}","timeline_thumbnail_count":9,"locale":"pt-BR"}', $u)
+          [IO.File]::WriteAllText("$cfg\presets.json", '[{"id":"discord-free","label":"10 MB","targetMiB":10,"visible":true,"description":"Discord Free"},{"id":"discord-nitro","label":"50 MB","targetMiB":50,"visible":true,"description":"Nitro Basic"}]', $u)
+          [IO.File]::WriteAllText("$cfg\history.json", '[{"id":"1766600000000","createdAt":"1766600000000","inputPath":"C:\\\\old.mp4","outputPath":"C:\\\\10mb_old.mp4","inputSizeBytes":52428800,"outputSizeBytes":10000000,"compressionRatio":5.2,"durationSeconds":4.0}]', $u); Get-Content "$cfg\history.json"
+          $i = "$env:RUNNER_TEMP\in\DropCut-setup.exe"; Set-Clipboard "what was copied before"
+          powershell -NoProfile -ExecutionPolicy Bypass -File pc\roteiro.ps1 -pasta C:\teste -instalador $i -sha (Get-FileHash $i).Hash -versao 0.3.0
+          $code = $LASTEXITCODE; $ErrorActionPreference = 'Continue'; "clipboard: $(Get-Clipboard)"; "=== relatorio"; Get-Content C:\teste\relatorio.txt -Encoding UTF8; exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pc, path: "C:/teste/fotos" }
