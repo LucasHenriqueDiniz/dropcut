@@ -1,9 +1,12 @@
 use crate::context_menu;
+use crate::errors::DropCutError;
+use crate::export_slot::ExportSlot;
 use crate::ffmpeg;
 use crate::frame::FrameShape;
-use crate::headless::{BackgroundArgs, BackgroundState};
+use crate::headless::BackgroundArgs;
 use crate::history::HistoryEntry;
 use crate::log_util::emit_log;
+use crate::output;
 use crate::presets::{self, ClipPreset};
 use crate::quality;
 use crate::settings::{self, AppSettings};
@@ -11,7 +14,7 @@ use crate::video_encode::{self, EncodeRequest};
 use crate::video_probe::{self, VideoMetadata};
 use std::path::Path;
 use std::process::Command;
-use std::{env, fs};
+use std::fs;
 use tauri::{AppHandle, State};
 
 #[cfg(windows)]
@@ -20,39 +23,49 @@ use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-#[derive(serde::Serialize)]
-pub struct FfmpegStatus {
-    pub ffmpeg_found: bool,
-    pub ffmpeg_path: Option<String>,
-    pub ffprobe_found: bool,
-    pub ffprobe_path: Option<String>,
-    pub encoders: Vec<String>,
-}
-
+/// Off the main thread: a plain command runs on the one that draws the window,
+/// which froze for as long as FFmpeg took to start a dozen times.
 #[tauri::command]
-pub fn get_ffmpeg_status() -> FfmpegStatus {
-    let ffmpeg_path = ffmpeg::resolve_ffmpeg_path();
-    let ffprobe_path = ffmpeg::resolve_ffprobe_path();
-    let encoders = ffmpeg::detect_available_encoders();
-
-    FfmpegStatus {
-        ffmpeg_found: ffmpeg_path.is_some(),
-        ffmpeg_path: ffmpeg_path.map(|p| p.to_string_lossy().to_string()),
-        ffprobe_found: ffprobe_path.is_some(),
-        ffprobe_path: ffprobe_path.map(|p| p.to_string_lossy().to_string()),
-        encoders,
-    }
-}
-
-#[tauri::command]
-pub fn generate_video_thumbnails(
+pub async fn generate_video_thumbnails(
     app: AppHandle,
     input_path: String,
     duration_seconds: f64,
     thumbnail_count: Option<u8>,
 ) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        make_thumbnails(&app, &input_path, duration_seconds, thumbnail_count)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Every opened video left its thumbnails in the temp folder for good. Only old
+/// ones go, because another window may still be showing the recent ones.
+fn remove_old_thumbnails(base: &Path) {
+    const MAX_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+    let Ok(entries) = fs::read_dir(base) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let age = entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok());
+        if age.is_some_and(|age| age > MAX_AGE) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+fn make_thumbnails(
+    app: &AppHandle,
+    input_path: &str,
+    duration_seconds: f64,
+    thumbnail_count: Option<u8>,
+) -> Result<Vec<String>, String> {
     emit_log(
-        &app,
+        app,
         "INFO",
         &format!("Generating thumbnails for: {}", input_path),
     );
@@ -62,9 +75,9 @@ pub fn generate_video_thumbnails(
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_millis();
-    let out_dir = std::env::temp_dir()
-        .join("dropcut-thumbnails")
-        .join(run_id.to_string());
+    let base = std::env::temp_dir().join("dropcut-thumbnails");
+    remove_old_thumbnails(&base);
+    let out_dir = base.join(run_id.to_string());
 
     std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
 
@@ -88,7 +101,7 @@ pub fn generate_video_thumbnails(
             .arg("-ss")
             .arg(format!("{time:.3}"))
             .arg("-i")
-            .arg(&input_path)
+            .arg(input_path)
             .arg("-frames:v")
             .arg("1")
             .arg("-vf")
@@ -101,7 +114,7 @@ pub fn generate_video_thumbnails(
         let output = command.output().map_err(|e| e.to_string())?;
         if !output.status.success() {
             let err = String::from_utf8_lossy(&output.stderr);
-            emit_log(&app, "ERROR", &format!("Thumbnail failed: {}", err));
+            emit_log(app, "ERROR", &format!("Thumbnail failed: {}", err));
             continue;
         }
 
@@ -114,41 +127,52 @@ pub fn generate_video_thumbnails(
 }
 
 #[tauri::command]
-pub async fn probe_video(app: AppHandle, input_path: String) -> Result<VideoMetadata, String> {
+pub async fn probe_video(
+    app: AppHandle,
+    input_path: String,
+) -> Result<VideoMetadata, DropCutError> {
     emit_log(&app, "INFO", &format!("Probing video: {}", input_path));
-    video_probe::probe_video(&input_path).await.map_err(|e| {
-        emit_log(&app, "ERROR", &format!("Probe failed: {}", e));
-        e.to_string()
-    })
+    video_probe::probe_video(&input_path)
+        .await
+        .inspect_err(|e| emit_log(&app, "ERROR", &format!("Probe failed: {}", e)))
 }
 
+/// Starts an export and returns. Everything after that arrives as events.
 #[tauri::command]
-pub fn detect_available_encoders(app: AppHandle) -> Vec<String> {
-    emit_log(&app, "INFO", "Detecting available encoders...");
-    let encoders = ffmpeg::detect_available_encoders();
-    emit_log(&app, "INFO", &format!("Found {} encoders", encoders.len()));
-    encoders
-}
-
-#[tauri::command]
-pub async fn start_encode(app: AppHandle, request: EncodeRequest) -> Result<String, String> {
+pub async fn start_encode(
+    app: AppHandle,
+    slot: State<'_, ExportSlot>,
+    request: EncodeRequest,
+) -> Result<(), DropCutError> {
+    let slot = slot.inner().clone();
+    let guard = slot.begin()?;
     emit_log(
         &app,
         "INFO",
         &format!("Starting encode for: {}", request.input_path),
     );
-    let meta = video_probe::probe_video(&request.input_path)
-        .await
-        .map_err(|e| {
-            emit_log(&app, "ERROR", &format!("Initial probe failed: {}", e));
-            e.to_string()
-        })?;
-    video_encode::run_encode(app.clone(), request, meta).map_err(|e| {
-        emit_log(&app, "ERROR", &format!("Encode failed to start: {}", e));
-        e.to_string()
-    })?;
-    emit_log(&app, "INFO", "Encode process started in background.");
-    Ok("Encoding started".to_string())
+    let meta = video_probe::probe_video(&request.input_path).await?;
+    std::thread::spawn(move || {
+        let _guard = guard;
+        video_encode::export(&app, request, meta, &slot);
+    });
+    Ok(())
+}
+
+/// Stops the export of this window, if there is one.
+#[tauri::command]
+pub fn cancel_export(slot: State<ExportSlot>) -> bool {
+    slot.cancel()
+}
+
+/// Name the save dialog opens with, built by the same rules the right-click
+/// menu follows.
+#[tauri::command]
+pub fn suggest_output_path(app: AppHandle, input_path: String, target_mib: f64) -> String {
+    let template = settings::load_settings(&app).output_filename_template;
+    output::free_output_path(Path::new(&input_path), target_mib, &template)
+        .to_string_lossy()
+        .to_string()
 }
 
 /// Lets the UI show what the target buys, and warn before a long export
@@ -307,27 +331,17 @@ pub fn is_background_launch(background_launch: State<bool>) -> bool {
 pub fn start_background_compress(
     app: AppHandle,
     background_args: State<BackgroundArgs>,
-    background_state: State<BackgroundState>,
-) -> Result<bool, String> {
+    slot: State<ExportSlot>,
+) -> Result<(), DropCutError> {
     let args = background_args
         .0
         .lock()
-        .map_err(|_| "Background launch state is unavailable".to_string())?
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .take()
-        .ok_or("No background compression request is available".to_string())?;
-
-    Ok(crate::headless::start_background_compress(
-        app,
-        args,
-        &background_state,
-    ))
-}
-
-#[tauri::command]
-pub fn cancel_background_compress(
-    background_state: State<BackgroundState>,
-) -> Result<bool, String> {
-    crate::headless::cancel_background_compress(&background_state).map_err(|e| e.to_string())
+        .ok_or_else(|| {
+            DropCutError::Message("No background compression request is available".to_string())
+        })?;
+    crate::headless::start_background_compress(app, args, slot.inner().clone())
 }
 
 #[tauri::command]
@@ -338,27 +352,4 @@ pub fn load_history(app: AppHandle) -> Result<Vec<HistoryEntry>, String> {
 #[tauri::command]
 pub fn clear_history(app: AppHandle) -> Result<(), String> {
     crate::history::clear_history(&app).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn cleanup_user_data() -> Result<(), String> {
-    let mut paths = Vec::new();
-
-    if let Ok(appdata) = env::var("APPDATA") {
-        paths.push(std::path::PathBuf::from(appdata).join("com.dropcut.desktop"));
-    }
-    if let Ok(localappdata) = env::var("LOCALAPPDATA") {
-        paths.push(std::path::PathBuf::from(localappdata).join("com.dropcut.desktop"));
-    }
-    if let Ok(temp) = env::var("TEMP") {
-        paths.push(std::path::PathBuf::from(temp).join("dropcut-thumbnails"));
-    }
-
-    for path in paths {
-        if path.exists() {
-            fs::remove_dir_all(&path).map_err(|e| e.to_string())?;
-        }
-    }
-
-    Ok(())
 }

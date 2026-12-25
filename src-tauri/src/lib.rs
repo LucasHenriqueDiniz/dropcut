@@ -1,11 +1,14 @@
 mod commands;
 mod context_menu;
 mod errors;
+mod export_queue;
+mod export_slot;
 mod ffmpeg;
 mod frame;
 mod headless;
 mod history;
 mod log_util;
+mod output;
 mod presets;
 mod quality;
 mod settings;
@@ -33,7 +36,7 @@ pub fn run(args: Vec<String>) {
         .manage(headless::BackgroundArgs(std::sync::Mutex::new(
             background_args.clone(),
         )))
-        .manage(headless::BackgroundState::default())
+        .manage(export_slot::ExportSlot::default())
         .setup(move |app| {
             if background_args.is_some() {
                 let handle = app.app_handle().clone();
@@ -80,8 +83,6 @@ pub fn run(args: Vec<String>) {
         .invoke_handler(tauri::generate_handler![
             commands::probe_video,
             commands::generate_video_thumbnails,
-            commands::get_ffmpeg_status,
-            commands::detect_available_encoders,
             commands::start_encode,
             commands::estimate_export,
             commands::load_presets,
@@ -93,15 +94,20 @@ pub fn run(args: Vec<String>) {
             commands::is_context_menu_installed,
             commands::is_background_launch,
             commands::start_background_compress,
-            commands::cancel_background_compress,
+            commands::cancel_export,
+            commands::suggest_output_path,
             commands::load_history,
             commands::clear_history,
-            commands::cleanup_user_data,
             commands::check_health,
             commands::open_export_folder,
             commands::open_external_link,
             commands::get_file_size
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<export_slot::ExportSlot>().shut_down();
+            }
+        });
 }

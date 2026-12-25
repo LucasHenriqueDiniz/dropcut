@@ -12,7 +12,7 @@ import { type OutputFormat } from '../../lib/presets';
 import type { EncodeEstimate } from '../../lib/tauri';
 import { usePresets } from '../../lib/PresetProvider';
 import { useEditorSession } from '../../lib/EditorSessionProvider';
-import { estimateExport, generateVideoThumbnails, getFileSize, openExportFolder, probeVideo, startEncode, listenToEncodeProgress } from '../../lib/tauri';
+import { cancelExport, estimateExport, generateVideoThumbnails, listenToExportProgress, openExportFolder, probeVideo, startEncode, suggestOutputPath } from '../../lib/tauri';
 import { AlertTriangle, FolderOpen, Loader2, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { Link } from 'react-router-dom';
@@ -22,6 +22,7 @@ import { Select } from '../../components/ui/Select';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { isAcceptedVideoPath, unsupportedVideoMessage } from '../../lib/videoFiles';
+import { STARTING, errorText, failedWith, toAppError, type ExportProgress } from '../../lib/exportProgress';
 import { useTranslation } from '../../lib/locale';
 
 type AppSettings = {
@@ -74,10 +75,9 @@ export function EditorPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const { presets } = usePresets();
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [progress, setProgress] = useState({ open: false, status: 'probing', value: 0, stage: '' });
-  const [lastOutputPath, setLastOutputPath] = useState<string | null>(null);
+  const [progress, setProgress] = useState<ExportProgress>(STARTING);
+  const [progressOpen, setProgressOpen] = useState(false);
   const [lastSuccessfulOutputPath, setLastSuccessfulOutputPath] = useState<string | null>(null);
-  const [lastOutputSizeBytes, setLastOutputSizeBytes] = useState<number | null>(null);
   const [exportPrompt, setExportPrompt] = useState<ExportPrompt | null>(null);
   const [estimate, setEstimate] = useState<EncodeEstimate | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -88,8 +88,6 @@ export function EditorPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const previewSeekRef = useRef({ time: 0, timer: 0 });
   const settingsRef = useRef<AppSettings | null>(null);
-  const lastOutputPathRef = useRef<string | null>(null);
-  const autoOpenedPathRef = useRef<string | null>(null);
   const lastVolumeBeforeMuteRef = useRef(1);
 
   const videoSrc = useMemo(() => {
@@ -155,22 +153,12 @@ export function EditorPage() {
   }, [metadata, selectedPreset?.targetMiB, start, end, settings?.keep_audio_default, format]);
 
   useEffect(() => {
-    const unlisten = listenToEncodeProgress((payload) => {
-      setProgress({ open: true, status: payload.status, value: payload.progress, stage: payload.stage });
-
-      const outputPath = lastOutputPathRef.current;
-      const shouldAutoOpen = settingsRef.current?.auto_open_output_folder;
-      if (outputPath && payload.status.toLowerCase().includes('done')) {
-        setLastSuccessfulOutputPath(outputPath);
-        getFileSize(outputPath).then((sizeBytes) => {
-          setLastOutputSizeBytes(sizeBytes);
-        }).catch(() => {
-          setLastOutputSizeBytes(null);
-        });
-      }
-      if (outputPath && shouldAutoOpen && payload.status.toLowerCase().includes('done') && autoOpenedPathRef.current !== outputPath) {
-        autoOpenedPathRef.current = outputPath;
-        openExportFolder(outputPath).catch(console.error);
+    const unlisten = listenToExportProgress((next) => {
+      setProgress(next);
+      if (!next.result) return;
+      setLastSuccessfulOutputPath(next.result.outputPath);
+      if (settingsRef.current?.auto_open_output_folder) {
+        openExportFolder(next.result.outputPath).catch(console.error);
       }
     });
     
@@ -378,7 +366,7 @@ export function EditorPage() {
       setThumbnails([]);
       setThumbnailCacheKey(null);
     } catch (e) {
-      setErrorMessage(e instanceof Error ? e.message : t('editor.failedToLoad'));
+      setErrorMessage(errorText(t, toAppError(e)) || t('editor.failedToLoad'));
       console.error('Probe failed', e);
     } finally {
       setIsProbing(false);
@@ -449,24 +437,15 @@ export function EditorPage() {
   const runExport = async (target: number) => {
     if (!metadata || !selectedPreset) return;
     try {
-      const stem = metadata.file_name.replace(/\.[^/.]+$/, '');
-      const folder = metadata.path.includes('\\')
-        ? metadata.path.slice(0, metadata.path.lastIndexOf('\\'))
-        : metadata.path.slice(0, metadata.path.lastIndexOf('/'));
-      const template = settings?.output_filename_template.trim() || '{target}mb_{name}';
-      const outputName = template.replaceAll('{target}', String(Math.round(target))).replaceAll('{name}', stem);
       const outputPath = await save({
-        defaultPath: `${folder}\\${outputName}.mp4`,
+        defaultPath: await suggestOutputPath(metadata.path, target),
         filters: [{ name: 'MP4 Video', extensions: ['mp4'] }],
       });
 
       if (!outputPath) return;
 
-      setLastOutputPath(outputPath);
-      setLastOutputSizeBytes(null);
-      lastOutputPathRef.current = outputPath;
-      autoOpenedPathRef.current = null;
-      setProgress({ open: true, status: 'Encoding...', value: 0, stage: 'encoding' });
+      setProgress(STARTING);
+      setProgressOpen(true);
       await startEncode({
         inputPath: metadata.path,
         outputPath,
@@ -478,6 +457,8 @@ export function EditorPage() {
       });
     } catch (e) {
       console.error('Export failed', e);
+      setProgress(failedWith(e));
+      setProgressOpen(true);
     }
   };
 
@@ -711,18 +692,15 @@ export function EditorPage() {
         </div>
       </Modal>
 
-      <ProgressDialog 
-        open={progress.open} 
-        status={progress.status as any} 
-        progress={progress.value}
-        stage={progress.stage} 
-        outputPath={lastOutputPath}
+      <ProgressDialog
+        open={progressOpen}
+        progress={progress}
         inputSizeBytes={metadata?.size_bytes ?? null}
-        outputSizeBytes={lastOutputSizeBytes}
         onOpenFolder={() => {
-          if (lastOutputPath) openExportFolder(lastOutputPath).catch(console.error);
+          if (progress.result) openExportFolder(progress.result.outputPath).catch(console.error);
         }}
-        onClose={() => setProgress((value) => ({ ...value, open: false }))}
+        onCancel={() => void cancelExport().catch(console.error)}
+        onClose={() => setProgressOpen(false)}
       />
     </div>
   );
