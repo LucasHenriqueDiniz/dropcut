@@ -252,6 +252,12 @@ export const en = {
     gotIt: 'Got it',
   },
   releaseNotes: {
+    v0_2_0_shortClips: 'Short clips export again on every PC. Without an NVIDIA card they came out empty.',
+    v0_2_0_fullPicture: '1080p is really 1080p now, and vertical, HDR and rotated videos come out right.',
+    v0_2_0_safeFiles: 'A cancelled or failed export leaves no broken file behind and never touches the original.',
+    v0_2_0_cancel: 'You can cancel an export, and closing the window really stops it.',
+    v0_2_0_contextMenu: 'The right-click menu stays off when you turn it off, and leaves with the app.',
+    v0_2_0_discord20: 'New 20 MB size, the current Discord limit without Nitro. 10 MB is still there.',
     v0_1_3_exactSize: 'Exported files now actually land on the size you picked — long videos used to overshoot it by a wide margin.',
     v0_1_3_autoQuality: 'Resolution and frame rate are chosen automatically from the target size, favouring smooth motion over a large blurry frame.',
     v0_1_3_audio: 'Audio survives on tight budgets instead of being dropped, switching to mono when the bitrate gets thin.',

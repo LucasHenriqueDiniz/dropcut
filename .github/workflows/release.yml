@@ -74,7 +74,11 @@ jobs:
           $notes = @"
           DropCut $env:RELEASE_TAG
 
-          Windows 10/11 build.
+          For Windows 10 and 11, 64-bit. Download the file that ends in setup.exe.
+
+          What changed is in the app, on the first launch after the update.
+
+          If you installed an older version with the .msi file, uninstall it first.
 
           This build is not code-signed. If Windows SmartScreen appears, click "More info" and then "Run anyway".
           "@
