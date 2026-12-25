@@ -1,5 +1,5 @@
 // The small window of the right-click menu: the same press, seen from close.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { FolderOpen, X } from 'lucide-react';
 import { VIDEO, media, megabytes } from '../studio';
 import { Film, Hall, Keys } from './parts';
@@ -10,6 +10,7 @@ const MANY = ['zombie.jpg', 'capybara.jpg', 'cake.svg'];
 export function OneMini() {
   const query = new URLSearchParams(location.search);
   const many = query.has('many');
+  const small = query.has('small');
   const fixed = query.has('p');
   const [progress, setProgress] = useState(Number(query.get('p') ?? 0));
   useEffect(() => {
@@ -19,6 +20,19 @@ export function OneMini() {
   }, [fixed]);
   const done = progress >= 100;
   const now = Math.round(VIDEO.mb + (19.4 - VIDEO.mb) * (Math.min(100, progress) / 100) ** 0.6);
+  if (small) return (
+    <div className={`window small ${done ? 'is-done' : ''}`} style={{ '--p': Math.min(1, progress / 100) } as CSSProperties}>
+      <Hall state={done ? 'done' : 'working'} progress={Math.min(100, progress)} sign="" mood={done ? 'joy' : 'pull'}>
+        <Film thumb={VIDEO.thumb} className={done ? 'out' : 'under'} />
+      </Hall>
+      <section className="report" aria-live="polite">
+        <h1>{done ? <em>{megabytes(19.4)}</em> : <><em>{progress}%</em>{many ? ' do 1º de 3' : ''}</>}</h1>
+        <p>{done ? 'Já copiado. Cole com Ctrl+V.' : VIDEO.name}</p>
+      </section>
+      <button className="second" aria-label={done ? 'Mostrar na pasta' : 'Cancelar'}>{done ? <FolderOpen size={22} /> : <X size={24} />}</button>
+      <div className={`belt ${done ? '' : 'moving'}`}><i /></div>
+    </div>
+  );
   return (
     <div className={`window mini ${done ? 'is-done' : ''}`}>
       <Hall state={done ? 'done' : 'working'} progress={Math.min(100, progress)} sign={done ? '19 MB' : `${progress}%`} mood={done ? 'joy' : 'pull'}>
