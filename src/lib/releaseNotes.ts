@@ -1,4 +1,5 @@
 import type { TranslationKey } from './i18n';
+import { compareVersions } from './updates';
 
 /**
  * Release notes shown in the "what's new" modal after the app is updated.
@@ -14,14 +15,15 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: '0.2.0',
+    version: '0.2.1',
     highlights: [
-      'releaseNotes.v0_2_0_shortClips',
-      'releaseNotes.v0_2_0_fullPicture',
-      'releaseNotes.v0_2_0_safeFiles',
-      'releaseNotes.v0_2_0_cancel',
-      'releaseNotes.v0_2_0_contextMenu',
-      'releaseNotes.v0_2_0_discord20',
+      'releaseNotes.v0_2_1_shortClips',
+      'releaseNotes.v0_2_1_fullPicture',
+      'releaseNotes.v0_2_1_safeFiles',
+      'releaseNotes.v0_2_1_cancel',
+      'releaseNotes.v0_2_1_contextMenu',
+      'releaseNotes.v0_2_1_discord20',
+      'releaseNotes.v0_2_1_updates',
     ],
   },
   {
@@ -45,28 +47,6 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     ],
   },
 ];
-
-/** Parses "1.2.3" or "v1.2.3" into comparable numbers. Invalid parts become 0. */
-function parseVersion(version: string): number[] {
-  return version
-    .trim()
-    .replace(/^v/i, '')
-    .split('.')
-    .map((part) => Number.parseInt(part, 10) || 0);
-}
-
-/** Returns a negative number when `a` is older than `b`, 0 when equal. */
-export function compareVersions(a: string, b: string): number {
-  const left = parseVersion(a);
-  const right = parseVersion(b);
-  const length = Math.max(left.length, right.length);
-
-  for (let index = 0; index < length; index += 1) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0);
-    if (difference !== 0) return difference;
-  }
-  return 0;
-}
 
 /**
  * Notes for every version newer than `previousVersion` up to and including

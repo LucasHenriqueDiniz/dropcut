@@ -8,6 +8,7 @@ import { Toggle } from '../../components/ui/Toggle';
 import { isContextMenuInstalled, openExternalLink, setContextMenu } from '../../lib/tauri';
 import { usePresets } from '../../lib/PresetProvider';
 import { useLocale } from '../../lib/locale';
+import { SETTINGS_SAVED } from '../../lib/useUpdateNotice';
 import { LOCALE_LABELS, SUPPORTED_LOCALES, type Locale } from '../../lib/i18n';
 
 type AppSettings = {
@@ -19,6 +20,7 @@ type AppSettings = {
   output_filename_template: string;
   timeline_thumbnail_count: number;
   locale: string;
+  check_updates: boolean;
 };
 
 type HealthStatus = {
@@ -35,6 +37,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   output_filename_template: '{target}mb_{name}',
   timeline_thumbnail_count: 12,
   locale: 'en',
+  check_updates: true,
 };
 
 const sectionItems = [
@@ -68,6 +71,7 @@ export function SettingsPage() {
   const handleSave = async () => {
     try {
       await invoke('save_settings', { settings: { ...settings, locale } });
+      window.dispatchEvent(new Event(SETTINGS_SAVED));
       setStatus(t('settings.saved'));
     } catch {
       setStatus(t('settings.saveFailed'));
@@ -149,6 +153,11 @@ export function SettingsPage() {
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
                   <div><p className="text-xs text-white">{t('settings.keepAudioDefault')}</p><p className="text-[10px] text-white/35">{t('settings.keepAudioDefaultSubtitle')}</p></div>
                   <Toggle checked={settings.keep_audio_default} onChange={(keep_audio_default) => updateSettings({ keep_audio_default })} />
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
+                  <div><p className="text-xs text-white">{t('settings.checkUpdates')}</p><p className="text-[10px] text-white/35">{t('settings.checkUpdatesSubtitle')}</p></div>
+                  <Toggle checked={settings.check_updates} onChange={(check_updates) => updateSettings({ check_updates })} />
                 </div>
               </div>
             </section>}

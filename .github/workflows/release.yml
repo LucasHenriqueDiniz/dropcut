@@ -37,6 +37,16 @@ jobs:
           ref: ${{ steps.release_tag.outputs.tag }}
           lfs: true
 
+      # Both mistakes would only show up after the build, or in the app itself: a
+      # wrong version makes it announce the version that is already installed.
+      - name: Check the version and its notes
+        shell: pwsh
+        run: |
+          $version = "${{ steps.release_tag.outputs.tag }}".TrimStart("v")
+          $built = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($version -ne $built) { throw "The tag says $version and the app says $built." }
+          if (-not (Test-Path "docs/releases/$version.md")) { throw "Write docs/releases/$version.md first." }
+
       - name: Pull Git LFS assets
         run: git lfs pull
 
@@ -61,37 +71,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release_tag.outputs.tag }}
         run: |
-          $artifacts = @(
-            Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -File -ErrorAction SilentlyContinue
-          )
-
-          if ($artifacts.Count -eq 0) {
-            throw "No Windows release artifacts were found."
+          $installers = @(Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected one installer, found $($installers.Count)."
           }
 
-          $artifactPaths = $artifacts | ForEach-Object { $_.FullName }
+          # The same file under a name that never changes. The website, the README
+          # and old links point to releases/latest/download/DropCut-setup.exe.
+          $numbered = $installers[0].FullName
+          $fixed = Join-Path $env:RUNNER_TEMP "DropCut-setup.exe"
+          Copy-Item $numbered $fixed
 
-          $notes = @"
-          DropCut $env:RELEASE_TAG
-
-          For Windows 10 and 11, 64-bit. Download the file that ends in setup.exe.
-
-          What changed is in the app, on the first launch after the update.
-
-          If you installed an older version with the .msi file, uninstall it first.
-
-          This build is not code-signed. If Windows SmartScreen appears, click "More info" and then "Run anyway".
-          "@
+          $notes = "docs/releases/$($env:RELEASE_TAG.TrimStart('v')).md"
 
           # Always a draft: the installer has to be tried on a real PC before the
           # app's update check and the website start offering it to people.
           gh release view $env:RELEASE_TAG *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $env:RELEASE_TAG @artifactPaths `
-              --draft `
-              --title "DropCut $env:RELEASE_TAG" `
-              --notes $notes
+            gh release create $env:RELEASE_TAG $numbered $fixed --draft --title "DropCut $env:RELEASE_TAG" --notes-file $notes
           } else {
-            gh release upload $env:RELEASE_TAG @artifactPaths `
-              --clobber
+            gh release edit $env:RELEASE_TAG --notes-file $notes
+            gh release upload $env:RELEASE_TAG $numbered $fixed --clobber
+          }
+          if ($LASTEXITCODE -ne 0) {
+            throw "GitHub did not take the release."
+          }
+
+          # Without the fixed name every download button breaks, so a release that
+          # lacks it, or holds another file under it, is a failed release.
+          $built = (Get-FileHash $numbered -Algorithm SHA256).Hash
+          $check = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP "check")
+          foreach ($name in "DropCut-setup.exe", (Split-Path $numbered -Leaf)) {
+            gh release download $env:RELEASE_TAG --pattern $name --dir $check
+            $file = Join-Path $check $name
+            if (-not (Test-Path $file) -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $built) {
+              throw "$name is missing or is not the installer that was built."
+            }
+            "$name $((Get-Item $file).Length) bytes sha256 $($built.ToLower())"
           }
