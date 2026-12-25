@@ -1,0 +1,40 @@
+name: Formats proof
+on:
+  push:
+    branches: ["proof/formats"]
+permissions:
+  contents: read
+  actions: read
+concurrency: { group: formats-proof, cancel-in-progress: true }
+env: { APP_REF: fix/already-fits, VERSION: 0.2.3 }
+jobs:
+  rehearsal:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: "${{ runner.temp }}/in", run-id: 51820450090, github-token: "${{ github.token }}" }
+      - shell: powershell
+        run: |
+          $setup = "$env:RUNNER_TEMP\in\camera.exe"
+          powershell -NoProfile -ExecutionPolicy Bypass -File pc\roteiro.ps1 -pasta C:\teste -instalador $setup -sha (Get-FileHash $setup).Hash -versao $env:VERSION -ensaio
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "rehearsal-${{ matrix.os }}", path: "C:/teste/fotos" }
+  formats:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: "${{ runner.temp }}/in", run-id: 51820450090, github-token: "${{ github.token }}" }
+      - shell: pwsh
+        run: |
+          $old = "$env:RUNNER_TEMP\old.exe"; Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/download/v0.2.2/DropCut-setup.exe -OutFile $old
+          pwsh -NoProfile -File ./win/formats.ps1 $old "$env:RUNNER_TEMP\in\DropCut-setup.exe"
+          exit $LASTEXITCODE
