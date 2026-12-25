@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { VideoMetadata, EncodeRequest } from './video';
-import type { ClipPreset } from './presets';
+import type { ClipPreset, OutputFormat } from './presets';
 
 export type HistoryEntry = {
   id: string;
@@ -45,10 +45,19 @@ export const estimateExport = (
   targetMib: number,
   durationSeconds: number,
   keepAudio: boolean,
-  sourceHeight: number,
-  sourceFps: number,
+  source: Pick<VideoMetadata, 'width' | 'height' | 'fps' | 'has_audio'>,
+  format: OutputFormat,
 ) =>
-  invoke<EncodeEstimate>('estimate_export', { targetMib, durationSeconds, keepAudio, sourceHeight, sourceFps });
+  invoke<EncodeEstimate>('estimate_export', {
+    targetMib,
+    durationSeconds,
+    // A silent clip has no sound to lose, so it must not raise the mute warning.
+    keepAudio: keepAudio && source.has_audio,
+    sourceWidth: source.width,
+    sourceHeight: source.height,
+    sourceFps: source.fps,
+    format,
+  });
 
 export const startBackgroundCompress = () =>
   invoke<boolean>('start_background_compress');

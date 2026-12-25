@@ -1,6 +1,9 @@
 import type { TranslateFn } from './i18n';
 
-export const ACCEPTED_VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'webm', 'avi'] as const;
+/** Same list as `ACCEPTED_VIDEO_EXTENSIONS` in `video_probe.rs`; a Rust test keeps the two equal. */
+export const ACCEPTED_VIDEO_EXTENSIONS = [
+  'mp4', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'm4v', 'mpg', 'mpeg', 'ts', 'mts', 'm2ts', 'flv', '3gp',
+] as const;
 
 export const ACCEPTED_VIDEO_DESCRIPTION = ACCEPTED_VIDEO_EXTENSIONS.join(', ').toUpperCase();
 

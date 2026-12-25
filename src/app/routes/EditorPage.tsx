@@ -138,8 +138,8 @@ export function EditorPage() {
       selectedPreset.targetMiB,
       end - start,
       settings?.keep_audio_default ?? true,
-      metadata.height,
-      metadata.fps,
+      metadata,
+      format,
     )
       .then((value) => {
         if (!cancelled) setEstimate(value);
@@ -152,7 +152,7 @@ export function EditorPage() {
     return () => {
       cancelled = true;
     };
-  }, [metadata, selectedPreset?.targetMiB, start, end, settings?.keep_audio_default]);
+  }, [metadata, selectedPreset?.targetMiB, start, end, settings?.keep_audio_default, format]);
 
   useEffect(() => {
     const unlisten = listenToEncodeProgress((payload) => {
@@ -429,13 +429,13 @@ export function EditorPage() {
     // can cost the audio track. Either way, say so before spending minutes.
     try {
       const keepAudio = settings?.keep_audio_default ?? true;
-      const plan = await estimateExport(target, end - start, keepAudio, metadata.height, metadata.fps);
+      const plan = await estimateExport(target, end - start, keepAudio, metadata, format);
 
       if (!plan.fits) {
         setExportPrompt({ kind: 'wontFit', target, smallestBytes: plan.smallestBytes });
         return;
       }
-      if (keepAudio && plan.audioKbps === 0) {
+      if (keepAudio && metadata.has_audio && plan.audioKbps === 0) {
         setExportPrompt({ kind: 'audioDropped', target, audioNeedsMib: plan.audioNeedsMib });
         return;
       }
@@ -545,7 +545,7 @@ export function EditorPage() {
               <div>
                 <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-white/30">{t('editor.fileInfo')}</p>
                 <div className="grid grid-cols-2 gap-1.5">
-                  <div className="rounded-md border border-white/[0.08] bg-white/[0.04] p-2"><p className="text-xs font-medium text-white">{metadata.height}p</p><p className="mt-0.5 text-[10px] text-white/35">{t('editor.resolution')}</p></div>
+                  <div className="rounded-md border border-white/[0.08] bg-white/[0.04] p-2"><p className="text-xs font-medium text-white">{Math.min(metadata.width, metadata.height)}p</p><p className="mt-0.5 text-[10px] text-white/35">{t('editor.resolution')}</p></div>
                   <div className="rounded-md border border-white/[0.08] bg-white/[0.04] p-2"><p className="text-xs font-medium text-white">{formatSeconds(metadata.duration_seconds)}</p><p className="mt-0.5 text-[10px] text-white/35">{t('editor.duration')}</p></div>
                   <div className="rounded-md border border-white/[0.08] bg-white/[0.04] p-2"><p className="truncate text-xs font-medium text-white">{metadata.video_codec || t('editor.unknown')}</p><p className="mt-0.5 text-[10px] text-white/35">{t('editor.codec')}</p></div>
                   <div className="rounded-md border border-white/[0.08] bg-white/[0.04] p-2"><p className="text-xs font-medium text-white">{Math.round(metadata.fps || 0)}fps</p><p className="mt-0.5 text-[10px] text-white/35">{t('editor.fps')}</p></div>

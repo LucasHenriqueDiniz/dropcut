@@ -9,6 +9,9 @@ export type VideoMetadata = {
   has_audio: boolean;
   video_codec: string | null;
   audio_codec: string | null;
+  video_index: number;
+  audio_index: number | null;
+  is_hdr: boolean;
 };
 
 export type ProgressStatus = string;

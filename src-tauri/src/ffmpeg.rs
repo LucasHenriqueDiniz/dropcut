@@ -1,5 +1,7 @@
+use crate::frame::FrameSize;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -30,15 +32,13 @@ fn resolve_binary(name: &str) -> Option<PathBuf> {
         }
     }
 
-    // 2. Try dev paths used by Tauri's externalBin convention.
-    let dev_paths = [
-        PathBuf::from("src-tauri").join(&sidecar_name),
-        PathBuf::from(&sidecar_name),
-    ];
-
-    for path in &dev_paths {
+    // 2. Development builds and tests use the binaries of the repository. Not in
+    // a release: Explorer starts the app inside the folder of the clicked video,
+    // so a relative path would run whatever that folder contains.
+    if cfg!(debug_assertions) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(&sidecar_name);
         if path.exists() {
-            return Some(path.clone());
+            return Some(path);
         }
     }
 
@@ -84,6 +84,35 @@ pub fn detect_available_encoders() -> Vec<String> {
     vec![]
 }
 
+/// Whether this PC can really encode with NVENC.
+///
+/// `ffmpeg -encoders` lists what the binary was *built* with, so it names
+/// `h264_nvenc` on every machine. Trusting that list made exports fail on every
+/// PC without an NVIDIA card. Encoding a few frames is the only honest answer.
+pub fn nvenc_works() -> bool {
+    static WORKS: OnceLock<bool> = OnceLock::new();
+    *WORKS.get_or_init(|| {
+        let Some(ffmpeg) = resolve_ffmpeg_path() else {
+            return false;
+        };
+        let mut command = Command::new(ffmpeg);
+        command
+            .args(["-hide_banner", "-loglevel", "error", "-nostdin"])
+            .args(["-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=0.2"])
+            .args(["-c:v", "h264_nvenc", "-pix_fmt", "yuv420p"])
+            .args(["-f", "null", "-"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW);
+
+        command.status().is_ok_and(|status| status.success())
+    })
+}
+
+#[derive(Debug, Clone)]
 pub struct EncodeParams {
     pub input_path: String,
     pub output_path: String,
@@ -94,7 +123,12 @@ pub struct EncodeParams {
     /// 1 for mono. A thin track sounds better as one good channel than two bad.
     pub audio_channels: u8,
     pub audio_sample_rate: u32,
-    pub resolution: (u32, u32),
+    pub frame: FrameSize,
+    /// Streams picked by the probe, so cover art is never taken for the video.
+    pub video_index: u32,
+    pub audio_index: Option<u32>,
+    /// PQ or HLG source, which looks grey unless it is tone mapped.
+    pub is_hdr: bool,
     pub encoder: String,
     pub max_fps: u32,
     pub speed_quality: u8,
@@ -117,9 +151,42 @@ fn nvenc_preset(speed_quality: u8) -> &'static str {
     }
 }
 
+/// Everything the exported picture goes through. The output is always 8-bit
+/// 4:2:0: without that, a 10-bit phone or OBS recording became "High 10" H.264,
+/// which Discord, browsers and most hardware decoders refuse to play.
+fn video_filter(params: &EncodeParams) -> String {
+    let FrameSize { frame, picture } = params.frame;
+    let mut filters = vec![
+        format!("fps={}", params.max_fps.clamp(1, 120)),
+        format!("scale={}:{}", picture.0, picture.1),
+    ];
+    if params.is_hdr {
+        filters.extend(
+            [
+                "zscale=t=linear:npl=100",
+                "format=gbrpf32le",
+                "zscale=p=bt709",
+                "tonemap=hable:desat=0",
+                "zscale=t=bt709:m=bt709:r=tv",
+            ]
+            .map(String::from),
+        );
+    }
+    filters.push("format=yuv420p".to_string());
+    if frame != picture {
+        filters.push(format!(
+            "pad={}:{}:(ow-iw)/2:(oh-ih)/2:color=black",
+            frame.0, frame.1
+        ));
+    }
+    filters.push("setsar=1".to_string());
+    filters.join(",")
+}
+
 pub fn build_encode_command(params: &EncodeParams) -> Vec<String> {
     let mut args = vec![
         "-y".to_string(),
+        "-nostdin".to_string(),
         "-nostats".to_string(),
         "-progress".to_string(),
         "pipe:1".to_string(),
@@ -129,6 +196,14 @@ pub fn build_encode_command(params: &EncodeParams) -> Vec<String> {
         params.input_path.clone(),
         "-t".to_string(),
         (params.end_seconds - params.start_seconds).to_string(),
+        "-map".to_string(),
+        format!("0:{}", params.video_index),
+        // Phone clips carry the GPS position of where they were filmed. The
+        // point of the export is to be posted somewhere, so none of it goes out.
+        "-map_metadata".to_string(),
+        "-1".to_string(),
+        "-map_chapters".to_string(),
+        "-1".to_string(),
         "-c:v".to_string(),
         params.encoder.clone(),
         "-preset".to_string(),
@@ -151,15 +226,12 @@ pub fn build_encode_command(params: &EncodeParams) -> Vec<String> {
     args.push(format!("{}k", (params.bitrate_kbps * 2).max(1)));
 
     args.push("-vf".to_string());
-    args.push(format!(
-        "scale={}:{}:force_original_aspect_ratio=decrease:force_divisible_by=2,fps={}",
-        params.resolution.0,
-        params.resolution.1,
-        params.max_fps.clamp(12, 120)
-    ));
+    args.push(video_filter(params));
 
     // Audio Settings
-    if params.audio_kbps > 0 {
+    if let Some(audio_index) = params.audio_index.filter(|_| params.audio_kbps > 0) {
+        args.push("-map".to_string());
+        args.push(format!("0:{audio_index}"));
         args.push("-c:a".to_string());
         args.push("aac".to_string());
         args.push("-b:a".to_string());

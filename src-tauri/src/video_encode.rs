@@ -1,5 +1,6 @@
 use crate::errors::Result;
 use crate::ffmpeg::{self, EncodeParams};
+use crate::frame::{FrameShape, FrameSize};
 use crate::history::{self, RecordHistoryInput};
 use crate::quality::{self, EncoderHint, QualityPlan, SourceLimits};
 use crate::video_probe::VideoMetadata;
@@ -27,6 +28,9 @@ const RETRY_UNDERSHOOT: f64 = 0.96;
 /// The first pass owns most of the bar; the rest is left for the size fix-ups so
 /// progress never jumps backwards when a correction is needed.
 const FIRST_PASS_PROGRESS_SPAN: f32 = 85.0;
+
+const X264: &str = "libx264";
+const NVENC: &str = "h264_nvenc";
 
 #[derive(Debug, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -64,12 +68,35 @@ pub struct EncodeControl {
 struct EncodeJob {
     request: EncodeRequest,
     plan: QualityPlan,
-    resolution: (u32, u32),
+    frame: FrameSize,
+    meta: VideoMetadata,
     encoder: String,
     output_path: String,
     /// Hard ceiling the finished file must respect, in bytes.
     target_bytes: u64,
     control: Option<EncodeControl>,
+}
+
+impl EncodeJob {
+    fn params(&self) -> EncodeParams {
+        EncodeParams {
+            input_path: self.request.input_path.clone(),
+            output_path: self.output_path.clone(),
+            start_seconds: self.request.start_seconds,
+            end_seconds: self.request.end_seconds,
+            bitrate_kbps: self.plan.video_kbps,
+            audio_kbps: self.plan.audio_kbps,
+            audio_channels: self.plan.audio_channels,
+            audio_sample_rate: self.plan.audio_sample_rate,
+            frame: self.frame,
+            video_index: self.meta.video_index,
+            audio_index: self.meta.audio_index,
+            is_hdr: self.meta.is_hdr,
+            encoder: self.encoder.clone(),
+            max_fps: self.plan.fps,
+            speed_quality: self.plan.speed_quality,
+        }
+    }
 }
 
 pub fn emit_encode_progress(app: &AppHandle, status: impl Into<String>, progress: f32) {
@@ -92,36 +119,13 @@ pub fn emit_encode_stage(
     );
 }
 
-fn even(value: u32) -> u32 {
-    if value % 2 == 0 {
-        value
-    } else {
-        value.saturating_sub(1)
-    }
-}
-
-/// Turns the planned frame height into a bounding box for the chosen aspect.
-/// FFmpeg still letterboxes inside it, so the source ratio is never distorted.
-fn dimensions_for_format(format: &str, height: u32) -> (u32, u32) {
-    let height = height.clamp(144, 2160);
-
-    match format {
-        "landscape" => (even(height * 16 / 9), even(height)),
-        "vertical" => (even(height * 9 / 16), even(height)),
-        _ => (even(height), even(height)),
-    }
-}
-
 fn resolve_video_encoder(hint: EncoderHint) -> String {
-    if hint == EncoderHint::Gpu {
-        let encoders = ffmpeg::detect_available_encoders().join("\n");
-        if encoders.contains("h264_nvenc") {
-            return "h264_nvenc".to_string();
-        }
+    if hint == EncoderHint::Gpu && ffmpeg::nvenc_works() {
+        return NVENC.to_string();
     }
     // NVENC needs far more bits than x264 to look the same, so a tight budget
     // always goes to the CPU even when a GPU is sitting right there.
-    "libx264".to_string()
+    X264.to_string()
 }
 
 fn get_unique_output_path(input_path: &str, prefix: &str) -> PathBuf {
@@ -158,11 +162,11 @@ fn plan_encode(
     let target_mib = request.target.max(0.1);
     let duration = request.end_seconds - request.start_seconds;
 
-    let source = SourceLimits {
-        height: meta.height.max(144),
-        fps: meta.fps.round().clamp(12.0, 120.0) as u32,
-    };
-    let plan = quality::plan_quality(target_mib, duration, request.keep_audio, source);
+    let shape = FrameShape::new(&request.format, meta.width, meta.height);
+    let source = SourceLimits::new(&shape, meta.fps);
+    // A silent source has no track to pay for; its share goes to the picture.
+    let keep_audio = request.keep_audio && meta.has_audio;
+    let plan = quality::plan_quality(target_mib, duration, keep_audio, source);
 
     let prefix = format!("{}mb", target_mib.round() as u64);
     let output_path = request
@@ -172,7 +176,8 @@ fn plan_encode(
         .unwrap_or_else(|| get_unique_output_path(&request.input_path, &prefix));
 
     EncodeJob {
-        resolution: dimensions_for_format(&request.format, plan.height),
+        frame: shape.size_for(plan.height),
+        meta: meta.clone(),
         encoder: resolve_video_encoder(plan.encoder_hint),
         plan,
         output_path: output_path.to_string_lossy().to_string(),
@@ -225,35 +230,30 @@ fn corrected_bitrate(current_kbps: i32, actual_bytes: u64, target_bytes: u64) ->
 fn execute_ffmpeg_pipeline(app: &AppHandle, job: EncodeJob) -> Result<()> {
     let ffmpeg =
         ffmpeg::resolve_ffmpeg_path().ok_or(crate::errors::DropCutError::FfmpegNotFound)?;
+    let mut params = job.params();
     let request = job.request;
     let output_path = job.output_path;
 
-    let mut params = EncodeParams {
-        input_path: request.input_path.clone(),
-        output_path: output_path.clone(),
-        start_seconds: request.start_seconds,
-        end_seconds: request.end_seconds,
-        bitrate_kbps: job.plan.video_kbps,
-        audio_kbps: job.plan.audio_kbps,
-        audio_channels: job.plan.audio_channels,
-        audio_sample_rate: job.plan.audio_sample_rate,
-        resolution: job.resolution,
-        encoder: job.encoder.clone(),
-        max_fps: job.plan.fps,
-        speed_quality: job.plan.speed_quality,
+    let first_pass = ProgressPhase {
+        stage: "encoding",
+        start: 0.0,
+        span: FIRST_PASS_PROGRESS_SPAN,
     };
-
-    run_ffmpeg(
-        app,
-        &ffmpeg,
-        &params,
-        job.control.as_ref(),
-        ProgressPhase {
-            stage: "encoding",
-            start: 0.0,
-            span: FIRST_PASS_PROGRESS_SPAN,
-        },
-    )?;
+    let result = run_ffmpeg(app, &ffmpeg, &params, job.control.as_ref(), first_pass);
+    let cancelled = job
+        .control
+        .as_ref()
+        .is_some_and(|control| control.cancel_requested.load(Ordering::Relaxed));
+    match result {
+        // The card can still refuse: a recorder may hold its last session, or the
+        // driver may be too old. The CPU always works.
+        Err(error) if params.encoder == NVENC && !cancelled => {
+            log::warn!("NVENC failed, falling back to x264: {error}");
+            params.encoder = X264.to_string();
+            run_ffmpeg(app, &ffmpeg, &params, job.control.as_ref(), first_pass)?;
+        }
+        other => other?,
+    }
 
     // Converge on the target instead of accepting whatever the first pass gave.
     let correction_span = (100.0 - FIRST_PASS_PROGRESS_SPAN) / (MAX_SIZE_PASSES - 1) as f32;
@@ -441,6 +441,245 @@ fn parse_hms_seconds(value: &str) -> Option<f64> {
     let minutes = parts.next()?.parse::<f64>().ok()?;
     let seconds = parts.next()?.parse::<f64>().ok()?;
     Some(hours * 3600.0 + minutes * 60.0 + seconds)
+}
+
+/// Encodes generated clips with the FFmpeg that ships in the installer. These
+/// are the checks that reading the arguments cannot give: what the file is.
+#[cfg(all(test, windows))]
+mod real_ffmpeg_tests {
+    use super::*;
+    use crate::video_probe::probe_video;
+    use std::path::PathBuf;
+
+    struct Workspace(PathBuf);
+
+    impl Workspace {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("dropcut-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).expect("temp folder");
+            Self(dir)
+        }
+
+        fn path(&self, name: &str) -> String {
+            self.0.join(name).to_string_lossy().to_string()
+        }
+
+        /// Makes a clip from FFmpeg arguments and returns its path.
+        fn clip(&self, name: &str, args: &str) -> String {
+            let path = self.path(name);
+            run(args.split_whitespace().chain([path.as_str()]));
+            path
+        }
+    }
+
+    impl Drop for Workspace {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn run<'a>(args: impl IntoIterator<Item = &'a str>) {
+        let ffmpeg = ffmpeg::resolve_ffmpeg_path().expect("bundled FFmpeg");
+        let output = Command::new(ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-y"])
+            .args(args)
+            .output()
+            .expect("FFmpeg starts");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    fn probe(path: &str) -> VideoMetadata {
+        tokio::runtime::Runtime::new()
+            .expect("runtime")
+            .block_on(probe_video(path))
+            .expect("the file can be read")
+    }
+
+    /// One value straight from FFprobe, for what the app does not keep.
+    fn field(path: &str, entry: &str) -> String {
+        let ffprobe = ffmpeg::resolve_ffprobe_path().expect("bundled FFprobe");
+        let output = Command::new(ffprobe)
+            .args(["-v", "error", "-show_entries", entry])
+            .args(["-of", "default=nw=1:nk=1", path])
+            .output()
+            .expect("FFprobe starts");
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    }
+
+    /// The first pass, exactly as the app plans it.
+    fn export(work: &Workspace, input: &str, target: f64, format: &str) -> (String, VideoMetadata) {
+        let meta = probe(input);
+        let output = work.path("out.mp4");
+        let request = EncodeRequest {
+            input_path: input.to_string(),
+            output_path: Some(output.clone()),
+            target,
+            start_seconds: 0.0,
+            end_seconds: meta.duration_seconds,
+            format: format.to_string(),
+            keep_audio: true,
+        };
+        let args = ffmpeg::build_encode_command(&plan_encode(&request, &meta, None).params());
+        run(args.iter().map(String::as_str));
+        let size = file_size(&output).expect("output exists");
+        assert!(
+            size as f64 <= target * 1024.0 * 1024.0,
+            "{size} B is over {target} MiB"
+        );
+        let result = probe(&output);
+        (output, result)
+    }
+
+    #[test]
+    fn full_hd_stays_full_hd() {
+        let work = Workspace::new("fullhd");
+        let clip = work.clip(
+            "clip.mp4",
+            "-f lavfi -i testsrc2=s=1920x1080:r=30:d=2 -f lavfi -i sine=d=2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p",
+        );
+        let (_, out) = export(&work, &clip, 10.0, "original");
+        assert_eq!((out.width, out.height), (1920, 1080));
+        assert!(out.has_audio);
+    }
+
+    #[test]
+    fn aspect_buttons_change_the_aspect() {
+        let work = Workspace::new("aspect");
+        let clip = work.clip(
+            "clip.mp4",
+            "-f lavfi -i testsrc2=s=1280x720:r=30:d=1 -c:v libx264 -preset ultrafast -pix_fmt yuv420p",
+        );
+        let (_, vertical) = export(&work, &clip, 10.0, "vertical");
+        assert_eq!((vertical.width, vertical.height), (1080, 1920));
+        let (_, landscape) = export(&work, &clip, 10.0, "landscape");
+        assert_eq!((landscape.width, landscape.height), (1280, 720));
+    }
+
+    #[test]
+    fn hdr_and_ten_bit_become_plain_h264() {
+        let work = Workspace::new("hdr");
+        for (name, color) in [
+            (
+                "hdr.mp4",
+                "colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:",
+            ),
+            (
+                "hlg.mp4",
+                "colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc:",
+            ),
+            ("ten-bit.mp4", ""),
+        ] {
+            let clip = work.clip(
+                name,
+                &format!(
+                    "-f lavfi -i testsrc2=s=1280x720:r=30:d=1 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params {color}log-level=error"
+                ),
+            );
+            assert_eq!(probe(&clip).is_hdr, !color.is_empty(), "{name}");
+            let (path, _) = export(&work, &clip, 10.0, "original");
+            assert_eq!(field(&path, "stream=pix_fmt"), "yuv420p", "{name}");
+            assert_eq!(field(&path, "stream=codec_name"), "h264", "{name}");
+            assert!(
+                !field(&path, "stream=color_transfer").contains("2084"),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_filming_location_is_not_exported() {
+        let work = Workspace::new("gps");
+        let clip = work.clip(
+            "clip.mp4",
+            "-f lavfi -i testsrc2=s=320x240:r=30:d=1 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -metadata location=+12.3456+065.4321/",
+        );
+        assert!(field(&clip, "format_tags").contains("+12.3456"));
+        let (path, _) = export(&work, &clip, 10.0, "original");
+        assert!(!field(&path, "format_tags").contains("+12.3456"));
+    }
+
+    /// `-live 1` leaves the length out, like a recording made by a browser.
+    #[test]
+    fn a_recording_without_a_length_is_measured() {
+        let work = Workspace::new("live");
+        let clip = work.clip(
+            "clip.webm",
+            "-f lavfi -i testsrc2=s=320x240:r=30:d=2 -c:v libvpx -b:v 500k -live 1",
+        );
+        assert_eq!(field(&clip, "format=duration"), "N/A");
+        let duration = probe(&clip).duration_seconds;
+        assert!((1.8..=2.1).contains(&duration), "got {duration}");
+    }
+
+    #[test]
+    fn cover_art_is_not_taken_for_the_video() {
+        let work = Workspace::new("cover");
+        let clip = work.path("clip.mp4");
+        run([
+            "-f",
+            "lavfi",
+            "-i",
+            "color=red:s=300x300:d=0.04",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=640x360:r=30:d=1",
+            "-map",
+            "0",
+            "-map",
+            "1",
+            "-c:v:0",
+            "mjpeg",
+            "-c:v:1",
+            "libx264",
+            "-pix_fmt:v:1",
+            "yuv420p",
+            "-disposition:v:0",
+            "attached_pic",
+            &clip,
+        ]);
+        let meta = probe(&clip);
+        assert_eq!((meta.width, meta.height), (640, 360));
+        let (_, out) = export(&work, &clip, 10.0, "original");
+        assert_eq!((out.width, out.height), (640, 360));
+    }
+
+    #[test]
+    fn unusual_names_and_small_odd_pictures_work() {
+        let work = Workspace::new("names");
+        let clip = work.path("Férias & praia 100% ção 日本 🎬.mp4");
+        run([
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=s=141x99:r=25:d=1",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv444p",
+            &clip,
+        ]);
+        let (path, out) = export(&work, &clip, 500.0, "original");
+        assert_eq!((out.width, out.height), (142, 100));
+        assert_eq!(out.fps, 25.0);
+        assert_eq!(field(&path, "stream=pix_fmt"), "yuv420p");
+    }
+
+    /// The list from `ffmpeg -encoders` names NVENC on every PC. The CI machine
+    /// has no NVIDIA card, so this is the case that used to fail.
+    #[test]
+    fn a_pc_without_nvidia_uses_the_cpu() {
+        assert!(ffmpeg::detect_available_encoders()
+            .iter()
+            .any(|line| line.contains(NVENC)));
+        if !ffmpeg::nvenc_works() {
+            assert_eq!(resolve_video_encoder(EncoderHint::Gpu), X264);
+        }
+    }
 }
 
 #[cfg(test)]
