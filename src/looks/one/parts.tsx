@@ -29,7 +29,7 @@ export function Bar() {
 }
 
 export function Film({ thumb, label, className = '', style, children }: PropsWithChildren<{ thumb: string; label?: string; className?: string; style?: CSSProperties }>) {
-  return <div className={`film ${className}`} style={{ ...css({ '--thumb': `url(${media(thumb)})` }), ...style }}><b>{label}</b>{children}</div>;
+  return <div className={`film ${className}`} style={style}><b style={{ backgroundImage: `url(${media(thumb)})` }}>{label}</b>{children}</div>;
 }
 
 type PressState = 'open' | 'working' | 'done';

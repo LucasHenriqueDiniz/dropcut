@@ -14,9 +14,11 @@ export const FRAMES = 16;
 export const media = (name: string) => `./look/${name}`;
 
 const RECENTS: Recent[] = [
-  { name: '20mb_capivara no skate.mp4', thumb: 'capybara.jpg', from: 409, to: 19.6, when: 'hoje, 14:20' },
-  { name: '20mb_aniversário da vó.mp4', thumb: 'cake.svg', from: 96, to: 19.4, when: 'ontem' },
-  { name: '10mb_gato caindo.mp4', thumb: 'cat.svg', from: 34, to: 9.7, when: 'segunda' },
+  { name: 'capivara no skate', thumb: 'capybara.jpg', from: 212, to: 19.6, when: 'hoje' },
+  { name: 'aniversário da vó', thumb: 'cake.svg', from: 96, to: 19.4, when: 'ontem' },
+  { name: 'gato caindo', thumb: 'cat.svg', from: 34, to: 9.7, when: 'segunda' },
+  { name: 'noite na rua', thumb: 'night.jpg', from: 388, to: 19.3, when: 'domingo' },
+  { name: 'escada de incêndio', thumb: 'stairs.jpg', from: 51, to: 9.6, when: '18 dez' },
 ];
 
 /** Who can receive a file of this size, in the words of the app. */
@@ -60,6 +62,7 @@ export function morph(change: () => void) {
 }
 
 const WORK_SECONDS = 9;
+const MIB = 1.048576;
 
 function useStudioState() {
   const query = useMemo(() => new URLSearchParams(location.search), []);
@@ -85,7 +88,9 @@ function useStudioState() {
     const answer = plan(size, end - start, VIDEO.source);
     return sound ? answer : { ...answer, audioKbps: 0 };
   }, [size, start, end, sound]);
-  const output = Math.round(size * 0.972 * 10) / 10;
+  // Already small enough and nothing to change: the file goes as it is, with no loss.
+  const already = VIDEO.mb <= size * MIB && end - start >= VIDEO.seconds - 0.05 && format === 'original' && sound;
+  const output = already ? VIDEO.mb : Math.round(size * 0.972 * 10) / 10;
 
   const go = useCallback((next: Screen) => morph(() => setScreen(next)), []);
   const seek = useCallback((next: number) => {
@@ -93,7 +98,13 @@ function useStudioState() {
     if (video.current && Math.abs(video.current.currentTime - next) > 0.02) video.current.currentTime = next;
   }, []);
   const open = useCallback(() => { setStart(0); setEnd(VIDEO.seconds); setTime(0); go('edit'); }, [go]);
-  const work = useCallback(() => { video.current?.pause(); setProgress(0); go('work'); }, [go]);
+  const keep = useCallback(() => setRecents((list) => [{ name: VIDEO.name.replace('.mp4', ''), thumb: VIDEO.thumb, from: VIDEO.mb, to: output, when: 'agora' }, ...list]), [output]);
+  const work = useCallback(() => {
+    video.current?.pause();
+    setProgress(0);
+    if (already) keep();
+    go(already ? 'done' : 'work');
+  }, [go, already, keep]);
 
   useEffect(() => {
     if (screen !== 'work' || still) return;
@@ -103,16 +114,16 @@ function useStudioState() {
       const part = Math.max(0, now - begin) / 1000 / WORK_SECONDS;
       setProgress(Math.min(100, part * 100));
       if (part < 1.06) { request = requestAnimationFrame(tick); return; }
-      setRecents((list) => [{ name: `${size}mb_${VIDEO.name}`, thumb: VIDEO.thumb, from: VIDEO.mb, to: output, when: 'agora' }, ...list].slice(0, 5));
+      keep();
       go('done');
     };
     request = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(request);
-  }, [screen, still, go, size, output]);
+  }, [screen, still, go, keep]);
 
   return {
     screen, go, start, setStart, end, setEnd, time, setTime, seek, playing, setPlaying, sound, setSound, format, setFormat,
-    sizes, setSizes, size, setSize, result, output, progress, left: Math.max(1, Math.round((1 - progress / 100) * 42)),
+    sizes, setSizes, size, setSize, result, already, output, progress, left: Math.max(1, Math.round((1 - progress / 100) * 42)),
     recents, settings, setSettings, video: video as RefObject<HTMLVideoElement | null>, open, work,
   };
 }

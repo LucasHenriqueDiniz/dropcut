@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PropsWithChildren
 import { Copy, Crown, FolderOpen, Minus, Pause, Play, Plus, RectangleHorizontal, RectangleVertical, Scan, Settings, Square, Trash2, Volume2, VolumeX, Weight, X } from 'lucide-react';
 import { FRAMES, Player, VIDEO, clock, levelOf, longest, media, megabytes, spoken, useStudio, usePlay, whoTakes, wordsFor, type Screen } from '../studio';
 import { useTrim } from '../useTrim';
+import { Menu } from '../Menu';
 import { Skater } from '../Skater';
 import './two.css';
 
@@ -50,8 +51,8 @@ function Home({ setPanel }: { setPanel: (next: Screen) => void }) {
       <aside className="recents">
         <h2>Últimos</h2>
         <ul>
-          {recents.slice(0, 4).map((item) => (
-            <li key={item.name}>
+          {recents.slice(0, 6).map((item) => (
+            <li key={`${item.name}${item.when}`}>
               <img src={media(item.thumb)} alt="" />
               <p><b>{item.name}</b><span>{megabytes(item.to)}, {item.when}</span></p>
               <button aria-label={`Copiar ${item.name}`} title="Copiar"><Copy size={19} /></button>
@@ -89,7 +90,7 @@ function Track() {
 }
 
 function Dock({ setPanel }: { setPanel: (next: Screen) => void }) {
-  const { size, result, sound, setSound, format, setFormat, work, screen, progress, left, output, go } = useStudio();
+  const { size, result, already, sound, setSound, format, setFormat, work, screen, progress, left, output, go } = useStudio();
   const level = result.fits ? levelOf(result) : 3;
   const formats = { original: { next: 'wide', icon: <Scan size={21} />, label: 'Original' }, wide: { next: 'tall', icon: <RectangleHorizontal size={21} />, label: '16:9' }, tall: { next: 'original', icon: <RectangleVertical size={21} />, label: '9:16' } } as const;
   const now = Math.round(VIDEO.mb + (output - VIDEO.mb) * (progress / 100) ** 0.6);
@@ -113,10 +114,10 @@ function Dock({ setPanel }: { setPanel: (next: Screen) => void }) {
       <Track />
       <div className="row">
         <SizePick setPanel={setPanel} />
-        <div className={`verdict level-${level}`} aria-live="polite"><p><i /><i /><i /><i /></p><div><b>{wordsFor(result)}</b><span>{result.height}p, {result.fps} quadros{sound ? '' : ', sem som'}</span></div></div>
+        <div className={`verdict level-${level}`} aria-live="polite"><p><i /><i /><i /><i /></p><div><b>{already ? 'Já cabe. Sai igualzinho.' : wordsFor(result)}</b><span>{already ? 'Nada é comprimido de novo.' : <>{result.height}p, {result.fps} quadros{sound ? '' : ', sem som'}</>}</span></div></div>
         <button className="tool" onClick={() => setFormat(formats[format].next)} aria-label={`Formato: ${formats[format].label}`}>{formats[format].icon}<span>{formats[format].label}</span></button>
         <button className="tool" aria-pressed={!sound} onClick={() => setSound(!sound)}>{sound ? <Volume2 size={21} /> : <VolumeX size={21} />}<span>{sound ? 'Com som' : 'Sem som'}</span></button>
-        <button className="main" onClick={work} disabled={!result.fits}>Comprimir</button>
+        <button className="main" onClick={work} disabled={!result.fits}>{already ? 'Usar como está' : 'Comprimir'}</button>
       </div>
     </footer>
   );
@@ -171,6 +172,7 @@ function Preferences() {
     <>
       <h3>Botão direito</h3>
       <Switch label="DropCut no menu do Windows" note="Comprime sem abrir o programa." on={settings.menu} onChange={(menu) => set({ menu })} />
+      <Menu />
       <h3>Quando termina</h3>
       <Switch label="Copiar o vídeo pronto" note="É só colar na conversa com Ctrl+V." on={settings.copy} onChange={(copy) => set({ copy })} />
       <Switch label="Abrir a pasta" on={settings.folder} onChange={(folder) => set({ folder })} />

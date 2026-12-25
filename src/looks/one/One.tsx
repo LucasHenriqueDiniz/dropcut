@@ -1,9 +1,10 @@
 // Direction 1: the factory. The video goes down the belt, from the hatch to the
 // press, and comes out ready for the chat.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { ArrowDownToLine, Copy, Crown, FolderOpen, MousePointerClick, Pause, Play, Plus, RectangleHorizontal, RectangleVertical, Scissors, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { FRAMES, Player, VIDEO, clock, levelOf, longest, media, megabytes, spoken, useStudio, usePlay, whoTakes, wordsFor } from '../studio';
 import { useTrim } from '../useTrim';
+import { Menu } from '../Menu';
 import { Bar, Film, Hall, Keys, Switch } from './parts';
 import './one.css';
 
@@ -37,8 +38,8 @@ function Home() {
       <footer className="belt">
         <div className="tip"><MousePointerClick size={30} /><p><b>Nem precisa abrir.</b> Botão direito no vídeo e “Comprimir para o Discord”.</p></div>
         <ul className="recents" aria-label="Últimos vídeos">
-          {recents.slice(0, 3).map((item) => (
-            <li key={item.name}>
+          {recents.slice(0, 4).map((item) => (
+            <li key={`${item.name}${item.when}`}>
               <Film thumb={item.thumb} label={megabytes(item.to)}>
                 <span className="act"><button aria-label={`Copiar ${item.name}`}><Copy size={18} /></button><button aria-label={`Abrir a pasta de ${item.name}`}><FolderOpen size={18} /></button></span>
               </Film>
@@ -63,7 +64,7 @@ function Timeline() {
         <div className="off" style={{ left: 0, width: trim.percent(start) }} />
         <div className="off" style={{ left: trim.percent(end), right: 0 }} />
         <div className="range" style={{ left: trim.percent(start), right: `calc(100% - ${trim.percent(end)})` }} {...trim.range}><span>{spoken(end - start)}</span></div>
-        <div className="needle" style={{ left: trim.percent(time) }} {...trim.needle}><span>{clock(time, true)}</span></div>
+        <div className={`needle ${time - start < 5 ? 'at-start' : ''} ${end - time < 5 ? 'at-end' : ''}`} style={{ left: trim.percent(time) }} {...trim.needle}><span>{clock(time, true)}</span></div>
         <div className="clamp" style={{ left: trim.percent(start) }} {...trim.startHandle}><span>{clock(start)}</span></div>
         <div className="clamp end" style={{ left: trim.percent(end) }} {...trim.endHandle}><span>{clock(end)}</span></div>
       </div>
@@ -72,7 +73,7 @@ function Timeline() {
 }
 
 function Edit() {
-  const { size, result, start, end, setEnd, sound, setSound, format, setFormat, work } = useStudio();
+  const { size, result, already, start, end, setEnd, sound, setSound, format, setFormat, work } = useStudio();
   const level = levelOf(result);
   const better = [1080, 720, 432][level - 1];
   const best = level > 0 ? longest(size, better) : 0;
@@ -85,8 +86,8 @@ function Edit() {
           <SizePick />
           <div className={`verdict level-${result.fits ? level : 3}`} aria-live="polite">
             <p><i /><i /><i /><i /></p>
-            <strong>{wordsFor(result)}</strong>
-            <span>{result.height}p, {result.fps} quadros{sound ? '' : ', sem som'}</span>
+            <strong>{already ? 'Já cabe. Sai igualzinho.' : wordsFor(result)}</strong>
+            <span>{already ? 'Nada é comprimido de novo.' : <>{result.height}p, {result.fps} quadros{sound ? '' : ', sem som'}</>}</span>
           </div>
           {best > 5 && best < end - start && <button className="advice" onClick={() => setEnd(start + best)}><Scissors size={20} />Corte para {spoken(best)} e fica em {better}p</button>}
           <div className="choices">
@@ -97,7 +98,7 @@ function Edit() {
             </div>
             <button className="sound" aria-pressed={sound} onClick={() => setSound(!sound)}>{sound ? <Volume2 size={21} /> : <VolumeX size={21} />}{sound ? 'Com som' : 'Sem som'}</button>
           </div>
-          <button className="main" onClick={work} disabled={!result.fits}>Comprimir para {size} MB</button>
+          <button className="main" onClick={work} disabled={!result.fits}>{already ? 'Usar como está' : `Comprimir para ${size} MB`}</button>
         </aside>
       </main>
       <Timeline />
@@ -105,8 +106,10 @@ function Edit() {
   );
 }
 
+const PIECES = 12;
+
 function Work() {
-  const { progress, output, left, size, go } = useStudio();
+  const { progress, output, left, size, start, end, go } = useStudio();
   const now = VIDEO.mb + (output - VIDEO.mb) * (progress / 100) ** 0.6;
   return (
     <>
@@ -119,7 +122,14 @@ function Work() {
         </section>
         <Hall state="working" progress={progress} sign={`${Math.round(progress)}%`} mood="pull"><Film thumb={VIDEO.thumb} label={`${Math.round(now)} MB`} className="under" /></Hall>
       </main>
-      <footer className="belt moving"><span className="sr" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100} aria-label={`Comprimindo para ${size} MB`} /></footer>
+      <footer className="belt moving">
+        <div className="tape" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100} aria-label={`Comprimindo para ${size} MB`}>
+          {Array.from({ length: PIECES }, (_, i) => {
+            const at = (start + ((i + 0.5) / PIECES) * (end - start)) / VIDEO.seconds;
+            return <i key={i} className={progress >= ((i + 1) / PIECES) * 100 ? 'pressed' : ''} style={{ backgroundImage: `url(${media('strip.jpg')})`, backgroundPosition: `${(Math.floor(at * FRAMES) / (FRAMES - 1)) * 100}% 0` }} />;
+          })}
+        </div>
+      </footer>
     </>
   );
 }
@@ -150,7 +160,6 @@ function Done() {
 function Sizes() {
   const { sizes, setSizes, size, setSize } = useStudio();
   const [own, setOwn] = useState(100);
-  const room = (height: number) => spoken(longest(size, height));
   const update = (mib: number, patch: Partial<(typeof sizes)[number]>) => setSizes(sizes.map((item) => (item.mib === mib ? { ...item, ...patch } : item)));
   return (
     <main className="sizes page">
@@ -168,7 +177,7 @@ function Sizes() {
       <div className="floor">
         <section>
           <h2>Em {size} MB cabe</h2>
-          <dl><div><dt>{room(1080)}</dt><dd>em 1080p</dd></div><div><dt>{room(720)}</dt><dd>em 720p</dd></div><div><dt>{room(432)}</dt><dd>em 432p</dd></div></dl>
+          <dl>{[1080, 720, 432].map((height) => <div key={height} style={{ '--w': Math.max(0.09, longest(size, height) / longest(size, 432)) } as CSSProperties}><dt>{height}p</dt><dd><i /><b>{spoken(longest(size, height))}</b></dd></div>)}</dl>
         </section>
         <section className="own">
           <h2>Outro número</h2>
@@ -191,10 +200,11 @@ function Preferences() {
     <main className="settings page">
       <h1>Ajustes {saved && <em role="status">Salvo</em>}</h1>
       <div className="groups">
-        <section>
+        <section className="right-click">
           <h2>Botão direito</h2>
           <Switch label="DropCut no menu do Windows" note="Comprime sem abrir o programa." on={settings.menu} onChange={(menu) => change({ menu })} />
           <div className="line"><b>Tamanho principal</b><div className="pills" role="radiogroup" aria-label="Tamanho principal">{sizes.map((item, i) => <button key={item.mib} role="radio" aria-checked={i === 0} onClick={() => { setSizes([item, ...sizes.filter((other) => other !== item)]); setSaved(true); }}>{item.mib}</button>)}<span>MB</span></div></div>
+          <Menu />
         </section>
         <section>
           <h2>Quando termina</h2>
