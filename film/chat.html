@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>chat</title>
+<style>
+*{box-sizing:border-box;margin:0}body{height:100vh;display:flex;flex-direction:column;background:#2b2d3a;color:#f6f1ff;font:600 17px/1.35 'Segoe UI Variable Text','Segoe UI',sans-serif}
+ol{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;list-style:none;padding:18px}
+li{display:flex;gap:12px;animation:in .25s}@keyframes in{from{opacity:0;translate:0 14px}}
+i{flex:none;width:42px;height:42px;border-radius:14px;background:var(--c);display:grid;place-items:center;font:800 19px/1 'Segoe UI';font-style:normal;color:#1d1440}
+b{color:var(--c)}video{display:block;margin-top:8px;width:330px;border-radius:14px;background:#111}small{display:block;margin-top:5px;font-size:15px;color:#c9c3dd}
+form{padding:0 18px 18px}input{width:100%;height:50px;border:0;border-radius:14px;padding:0 16px;background:#3b3e50;color:#fff;font:inherit}input:focus{outline:3px solid #ffc928}
+body.over ol{outline:4px dashed #ffc928;outline-offset:-12px}
+</style><ol></ol><form><input></form>
+<script>
+const pt=location.hash!=='#en',list=document.querySelector('ol'),input=document.querySelector('input');
+input.placeholder=pt?'Escreva para a Bia':'Write to Bia';let sent=0;const got=[];
+const say=(who,color,text)=>{const li=document.createElement('li');li.style.setProperty('--c',color);const face=document.createElement('i');face.textContent=who[0];const box=document.createElement('div'),name=document.createElement('b');name.textContent=who;box.append(name);if(text){const p=document.createElement('p');p.textContent=text;box.append(p)}li.append(face,box);list.append(li);while(list.scrollHeight>list.clientHeight&&list.children.length>1)list.firstChild.remove();return box};
+say('Bia','#59d8a4',pt?'e aí, fugiu dos zumbis?':'so, did you get away?');say('Bia','#59d8a4',pt?'manda o vídeo':'send the video');
+const take=(files,how)=>{for(const file of files){const box=say(pt?'Você':'You','#ffc928');const v=Object.assign(document.createElement('video'),{src:URL.createObjectURL(file),muted:true,autoplay:true,loop:true});const s=document.createElement('small');s.textContent=`${file.name}, ${(file.size/1048576).toLocaleString(pt?'pt-BR':'en',{maximumFractionDigits:1})} MB`;v.onloadedmetadata=()=>{while(list.scrollHeight>list.clientHeight&&list.children.length>1)list.firstChild.remove()};box.append(v,s);got.push(`${how}:${file.size}`)}document.title=`chat got ${got.join(' ')} said ${sent}`};
+addEventListener('paste',e=>{if(e.clipboardData.files.length){e.preventDefault();take([...e.clipboardData.files],'paste')}});
+addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';document.body.classList.add('over')});addEventListener('dragleave',()=>document.body.classList.remove('over'));
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('over');take([...e.dataTransfer.files],'drop')});
+document.querySelector('form').onsubmit=e=>{e.preventDefault();if(!input.value)return;say(pt?'Você':'You','#ffc928',input.value);sent+=input.value.length;input.value='';document.title=`chat got ${got.join(' ')} said ${sent}`};
+</script>
