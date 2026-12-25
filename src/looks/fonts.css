@@ -1,0 +1,10 @@
+@font-face { font-family: Anybody; src: url('./fonts/anybody.woff2') format('woff2'); font-weight: 100 900; font-stretch: 50% 150%; font-display: block; }
+@font-face { font-family: Figtree; src: url('./fonts/figtree.woff2') format('woff2'); font-weight: 300 900; font-display: block; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #look { height: 100%; margin: 0; }
+body { overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
