@@ -12,9 +12,9 @@ use crate::quality;
 use crate::settings::{self, AppSettings};
 use crate::video_encode::{self, EncodeRequest};
 use crate::video_probe::{self, VideoMetadata};
+use std::fs;
 use std::path::Path;
 use std::process::Command;
-use std::fs;
 use tauri::{AppHandle, State};
 
 #[cfg(windows)]
