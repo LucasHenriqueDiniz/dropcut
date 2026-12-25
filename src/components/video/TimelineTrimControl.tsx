@@ -176,8 +176,9 @@ export function TimelineTrimControl({ duration, start, end, currentTime, isPlayi
           onPointerCancel={endDrag}
         >
         <div className="absolute inset-x-0 top-0 h-6 border-b border-white/[0.06] bg-black/20 px-3.5">
-          {markers.map((marker) => (
-            <div key={marker} className="absolute top-0 h-full -translate-x-1/2" style={{ left: `${(marker / safeDuration) * 100}%` }}>
+          {/* The first and the last time stay inside the timeline instead of being cut in half. */}
+          {markers.map((marker, index) => (
+            <div key={marker} className={`absolute top-0 h-full ${index === 0 ? 'pl-2' : index === markers.length - 1 ? '-translate-x-full pr-2' : '-translate-x-1/2'}`} style={{ left: `${(marker / safeDuration) * 100}%` }}>
               <div className="h-1.5 w-px bg-white/20" />
               <span className="mt-0.5 block font-mono text-[9px] text-white/30">{formatSeconds(marker)}</span>
             </div>
