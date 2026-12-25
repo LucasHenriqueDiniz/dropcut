@@ -758,7 +758,7 @@ mod real_ffmpeg_tests {
             "-f",
             "lavfi",
             "-i",
-            "testsrc2=s=141x99:r=25:d=1",
+            "testsrc=s=141x99:r=25:d=1",
             "-c:v",
             "libx264",
             "-pix_fmt",
