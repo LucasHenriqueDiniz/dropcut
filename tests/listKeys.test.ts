@@ -27,4 +27,7 @@ test('the same letter again goes on to the next match and around the list', () =
   assert.equal(optionStartingWith(languages, 'e', 0), 1);
   assert.equal(optionStartingWith(languages, 'e', 1), 0);
   assert.equal(optionStartingWith(languages, 'P', 0), 2);
+  assert.equal(optionStartingWith(languages, 'ee', 0), 1);
+  assert.equal(optionStartingWith(languages, 'eee', 1), 0);
+  assert.equal(optionStartingWith(['11 MB', '100 MB'], '11', 0), 0, 'a whole match comes first');
 });

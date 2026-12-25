@@ -142,6 +142,8 @@ test('opens, trims, picks a size and exports without a mouse', async () => {
   await press(page, 'Enter');
   assert.equal(await page.getByRole('listbox').count(), 0);
   assert.match(await page.getByRole('combobox', { name: 'Target size' }).innerText(), /50 MB/);
+  const { nodes } = await (await page.context().newCDPSession(page)).send('Accessibility.getFullAXTree');
+  assert.match(String(nodes.find((node) => node.name?.value === 'Target size')?.value?.value), /50 MB/, 'a screen reader does not get the size');
 
   await tabTo(page, 'slider', 'Start of the clip');
   await press(page, 'Shift+ArrowRight', 4);
@@ -201,6 +203,23 @@ test('the focus stays in the export dialog and goes back to the button', async (
   await press(page, 'Escape');
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   assert.match(await focused(page), /^button "Export/);
+  await page.close();
+});
+
+test('a video that goes on playing behind the export dialog does not pull the focus', async () => {
+  const { page } = await open();
+  await openClip(page);
+  await tabTo(page, 'slider', 'Start of the clip');
+  await press(page, 'Space');
+  await tabTo(page, 'button', /^Export\s*20 MB$/);
+  await press(page, 'Enter');
+  await page.getByRole('dialog').waitFor();
+  await progress(page, 'done', { progress: 100, result: { outputPath: 'C:\\Videos\\out.mp4', outputBytes: 19 * 1024 * 1024, targetBytes: 20 * 1024 * 1024 } });
+
+  await tabTo(page, 'button', 'Open export folder');
+  const before = await pictureAt(page);
+  await page.waitForFunction((time) => document.querySelector('video')!.currentTime > time + 1, before);
+  assert.equal(await focused(page), 'button "Open export folder"');
   await page.close();
 });
 
