@@ -29,9 +29,12 @@ npm run tauri dev
 
 ## Release
 
-Pushing a `v*` tag runs the GitHub Actions release workflow and publishes Windows installers.
+Pushing a `v*` tag runs the GitHub Actions release workflow, which builds the Windows installers and attaches them to a **draft** release. Nobody is offered the new version until the draft is published by hand.
 
 ```bash
-git tag v0.1.2
-git push origin v0.1.2
+git tag v0.1.4
+git push origin v0.1.4
 ```
+
+1. Download the installer from the draft and try it on a real Windows PC.
+2. Publish the draft from the GitHub Releases page.
