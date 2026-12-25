@@ -37,6 +37,16 @@ jobs:
           ref: ${{ steps.release_tag.outputs.tag }}
           lfs: true
 
+      # Both mistakes would only show up after the build, or in the app itself: a
+      # wrong version makes it announce the version that is already installed.
+      - name: Check the version and its notes
+        shell: pwsh
+        run: |
+          $version = "${{ steps.release_tag.outputs.tag }}".TrimStart("v")
+          $built = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($version -ne $built) { throw "The tag says $version and the app says $built." }
+          if (-not (Test-Path "docs/releases/$version.md")) { throw "Write docs/releases/$version.md first." }
+
       - name: Pull Git LFS assets
         run: git lfs pull
 
@@ -73,9 +83,6 @@ jobs:
           Copy-Item $numbered $fixed
 
           $notes = "docs/releases/$($env:RELEASE_TAG.TrimStart('v')).md"
-          if (-not (Test-Path $notes)) {
-            throw "Write $notes first: the app shows its lists to people with an older version."
-          }
 
           # Always a draft: the installer has to be tried on a real PC before the
           # app's update check and the website start offering it to people.
@@ -83,6 +90,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             gh release create $env:RELEASE_TAG $numbered $fixed --draft --title "DropCut $env:RELEASE_TAG" --notes-file $notes
           } else {
+            gh release edit $env:RELEASE_TAG --notes-file $notes
             gh release upload $env:RELEASE_TAG $numbered $fixed --clobber
           }
           if ($LASTEXITCODE -ne 0) {
@@ -91,12 +99,13 @@ jobs:
 
           # Without the fixed name every download button breaks, so a release that
           # lacks it, or holds another file under it, is a failed release.
-          $sha = "sha256:" + (Get-FileHash $numbered -Algorithm SHA256).Hash.ToLower()
-          $assets = (gh release view $env:RELEASE_TAG --json assets | ConvertFrom-Json).assets
+          $built = (Get-FileHash $numbered -Algorithm SHA256).Hash
+          $check = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP "check")
           foreach ($name in "DropCut-setup.exe", (Split-Path $numbered -Leaf)) {
-            $asset = $assets | Where-Object name -eq $name
-            if (-not $asset -or $asset.state -ne "uploaded" -or $asset.digest -ne $sha) {
-              throw "$name is missing or is not the installer that was built: $($asset | ConvertTo-Json -Compress)"
+            gh release download $env:RELEASE_TAG --pattern $name --dir $check
+            $file = Join-Path $check $name
+            if (-not (Test-Path $file) -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $built) {
+              throw "$name is missing or is not the installer that was built."
             }
-            "$name $($asset.size) bytes $($asset.digest)"
+            "$name $((Get-Item $file).Length) bytes sha256 $($built.ToLower())"
           }

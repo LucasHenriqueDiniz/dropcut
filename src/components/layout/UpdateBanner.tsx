@@ -14,7 +14,7 @@ export function UpdateBanner() {
       <ArrowUpCircle size={16} className="shrink-0 text-[#4fc3a1]" />
       <p className="min-w-0 flex-1 leading-relaxed">
         <strong className="mr-2 font-semibold">{t('update.title', { version: update.version })}</strong>
-        <span className="text-slate-300">{update.changes.join(' ')}</span>
+        <span className="text-slate-300">{update.changes.join(' • ')}</span>
       </p>
       <button
         type="button"

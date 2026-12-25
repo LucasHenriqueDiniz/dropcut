@@ -8,6 +8,7 @@ import { Toggle } from '../../components/ui/Toggle';
 import { isContextMenuInstalled, openExternalLink, setContextMenu } from '../../lib/tauri';
 import { usePresets } from '../../lib/PresetProvider';
 import { useLocale } from '../../lib/locale';
+import { SETTINGS_SAVED } from '../../lib/useUpdateNotice';
 import { LOCALE_LABELS, SUPPORTED_LOCALES, type Locale } from '../../lib/i18n';
 
 type AppSettings = {
@@ -70,6 +71,7 @@ export function SettingsPage() {
   const handleSave = async () => {
     try {
       await invoke('save_settings', { settings: { ...settings, locale } });
+      window.dispatchEvent(new Event(SETTINGS_SAVED));
       setStatus(t('settings.saved'));
     } catch {
       setStatus(t('settings.saveFailed'));
