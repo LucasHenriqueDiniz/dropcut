@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, useRef } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import Aurora from '../../components/backgrounds/Aurora';
 import { VideoDropzone } from '../../components/video/VideoDropzone';
 import { VideoPreview } from '../../components/video/VideoPreview';
 import { TimelineTrimControl } from '../../components/video/TimelineTrimControl';
@@ -403,13 +402,20 @@ export function EditorPage() {
   }, []);
 
   /**
-   * Re-encoding a file that already fits only makes it bigger, so ask first.
-   * Going ahead is still legitimate when trimming or changing aspect ratio.
+   * A whole video that already fits goes out as it is, with nothing to ask.
+   * Any other file that fits has to be encoded, which can make it bigger, so ask
+   * first: it is still legitimate when trimming or changing the aspect ratio.
    */
   const handleExport = async (target: number) => {
     if (!metadata || !selectedPreset) return;
 
+    const keepAudio = settings?.keep_audio_default ?? true;
     if (metadata.size_bytes != null && metadata.size_bytes <= target * 1024 * 1024) {
+      const isWhole = start <= 0 && end >= metadata.duration_seconds;
+      if (metadata.plays_everywhere && isWhole && format === 'original' && (keepAudio || !metadata.has_audio)) {
+        void runExport(target);
+        return;
+      }
       setExportPrompt({ kind: 'alreadyFits', target });
       return;
     }
@@ -417,7 +423,6 @@ export function EditorPage() {
     // A long clip can be arithmetically impossible to fit, and a tight budget
     // can cost the audio track. Either way, say so before spending minutes.
     try {
-      const keepAudio = settings?.keep_audio_default ?? true;
       const plan = await estimateExport(target, end - start, keepAudio, metadata, format);
 
       if (!plan.fits) {
@@ -483,10 +488,9 @@ export function EditorPage() {
 
         <div className="flex min-h-0 flex-1">
           <section className="relative flex min-w-0 flex-1 items-center justify-center overflow-hidden bg-[#080b10] p-4">
-            <div className="pointer-events-none absolute inset-0 opacity-75">
-              <Aurora colorStops={["#06111d", "#1d9e75", "#7c3aed"]} blend={0.34} amplitude={0.9} speed={0.16} />
-            </div>
-            <div className="absolute inset-0 bg-[#080b10]/38" />
+            {/* Still on purpose. An animated one kept the graphics card busy all the
+                time, even with the window minimized behind a game. */}
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(90%_60%_at_25%_0%,rgba(29,158,117,0.30),transparent_70%),radial-gradient(70%_80%_at_100%_0%,rgba(124,58,237,0.28),transparent_70%)]" />
             {!metadata ? (
               <div className="relative z-10 w-full max-w-[430px]">
                 <VideoDropzone onSelect={handleSelectVideo} />

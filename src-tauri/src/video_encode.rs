@@ -26,6 +26,9 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 /// Measure and re-encode until it fits, but cap the passes — each one costs a
 /// full encode, and past this point the correction is chasing noise.
 const MAX_SIZE_PASSES: u32 = 3;
+/// Rounding between the interface and here. Far less than a frame, because cutting
+/// a single one is still a cut.
+const WHOLE_CLIP_SLACK: f64 = 0.001;
 /// How far under the target a correction pass aims, so it does not need a third.
 const RETRY_UNDERSHOOT: f64 = 0.96;
 /// The first pass owns most of the bar; the rest is left for the size fix-ups so
@@ -91,6 +94,8 @@ pub struct ExportResult {
     /// The limit that was asked for. The output can be larger when the clip is
     /// too long for it, and the interface has to say so.
     pub target_bytes: u64,
+    /// The video already fitted and went out without being encoded again.
+    pub untouched: bool,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -166,6 +171,22 @@ impl EncodeJob {
     }
 }
 
+fn target_bytes(target_mib: f64) -> u64 {
+    (target_mib.max(0.1) * 1024.0 * 1024.0) as u64
+}
+
+/// Whether the whole video, with nothing changed, already is what was asked for.
+/// Encoding it again would only take picture away.
+fn already_fits(request: &EncodeRequest, meta: &VideoMetadata) -> bool {
+    meta.plays_everywhere
+        && meta.size_bytes > 0
+        && meta.size_bytes <= target_bytes(request.target)
+        && request.format == "original"
+        && (request.keep_audio || !meta.has_audio)
+        && request.start_seconds <= WHOLE_CLIP_SLACK
+        && request.end_seconds >= meta.duration_seconds - WHOLE_CLIP_SLACK
+}
+
 fn resolve_video_encoder(hint: EncoderHint) -> String {
     if hint == EncoderHint::Gpu && ffmpeg::nvenc_works() {
         return NVENC.to_string();
@@ -193,7 +214,7 @@ fn plan_encode(request: &EncodeRequest, meta: &VideoMetadata) -> EncodeJob {
         meta: meta.clone(),
         encoder: resolve_video_encoder(plan.encoder_hint),
         plan,
-        target_bytes: (target_mib * 1024.0 * 1024.0) as u64,
+        target_bytes: target_bytes(request.target),
         request: request.clone(),
     }
 }
@@ -279,22 +300,101 @@ fn run_export(
     })?;
     report(ExportProgress::running(ExportState::Encoding, 0.0));
 
-    let job = plan_encode(request, meta);
     let staged = StagedOutput::create(target)?;
-    let mut params = job.params(staged.temporary());
+    let untouched = already_fits(request, meta)
+        && !ffmpeg::has_hidden_start(&request.input_path, meta.video_index)
+        && copy_whole(&ffmpeg, request, meta, staged.temporary(), slot, report)?;
+    if !untouched {
+        encode_to_size(&ffmpeg, request, meta, staged.temporary(), slot, report)?;
+    }
+
+    let output_bytes = file_size(staged.temporary())?;
+    let target_bytes = target_bytes(request.target);
+    if output_bytes > target_bytes {
+        log::warn!(
+            "Output {output_bytes} B exceeds target {target_bytes} B and cannot get any smaller"
+        );
+    }
+    slot.check_cancelled()?;
+    let output_path = staged.commit(!request.keep_existing)?;
+    Ok(ExportResult {
+        output_path: output_path.to_string_lossy().to_string(),
+        output_bytes,
+        target_bytes,
+        untouched,
+    })
+}
+
+/// Hands the video over as it is. `false` when this file does not allow it, and
+/// then it is encoded like any other.
+fn copy_whole(
+    ffmpeg: &Path,
+    request: &EncodeRequest,
+    meta: &VideoMetadata,
+    output: &Path,
+    slot: &ExportSlot,
+    report: Report,
+) -> Result<bool> {
+    let arguments = ffmpeg::build_copy_command(
+        &request.input_path,
+        output,
+        meta.video_index,
+        meta.audio_index,
+    );
+    // It takes a moment, and the bar must not go back if it has to be encoded.
+    let phase = ProgressPhase {
+        state: ExportState::Encoding,
+        start: 0.0,
+        span: 0.0,
+    };
+    let copied = run_ffmpeg(
+        ffmpeg,
+        &arguments,
+        meta.duration_seconds,
+        slot,
+        report,
+        phase,
+    )
+    .and_then(|()| file_size(output));
+    match copied {
+        Ok(bytes) => Ok(bytes > 0 && bytes <= target_bytes(request.target)),
+        Err(DropCutError::Message(error)) => {
+            log::warn!("The video cannot go out as it is, encoding it: {error}");
+            Ok(false)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Encodes until the file respects the limit, or until it cannot get smaller.
+fn encode_to_size(
+    ffmpeg: &Path,
+    request: &EncodeRequest,
+    meta: &VideoMetadata,
+    output: &Path,
+    slot: &ExportSlot,
+    report: Report,
+) -> Result<()> {
+    let job = plan_encode(request, meta);
+    let mut params = job.params(output);
+    let encode = |params: &EncodeParams, phase: ProgressPhase| {
+        let seconds = params.end_seconds - params.start_seconds;
+        let arguments = ffmpeg::build_encode_command(params);
+        run_ffmpeg(ffmpeg, &arguments, seconds, slot, report, phase)
+    };
 
     let first_pass = ProgressPhase {
         state: ExportState::Encoding,
         start: 0.0,
         span: FIRST_PASS_PROGRESS_SPAN,
     };
-    match run_ffmpeg(&ffmpeg, &params, slot, report, first_pass) {
+    match encode(&params, first_pass) {
         // The card can still refuse: a recorder may hold its last session, or the
         // driver may be too old. The CPU always works.
         Err(DropCutError::Message(error)) if params.encoder == NVENC => {
             log::warn!("NVENC failed, falling back to x264: {error}");
             params.encoder = X264.to_string();
-            run_ffmpeg(&ffmpeg, &params, slot, report, first_pass)?;
+            encode(&params, first_pass)?;
         }
         other => other?,
     }
@@ -302,7 +402,7 @@ fn run_export(
     // Converge on the target instead of accepting whatever the first pass gave.
     let correction_span = (100.0 - FIRST_PASS_PROGRESS_SPAN) / (MAX_SIZE_PASSES - 1) as f32;
     for pass in 1..MAX_SIZE_PASSES {
-        let actual_bytes = file_size(staged.temporary())?;
+        let actual_bytes = file_size(output)?;
         let Some(corrected) =
             corrected_bitrate(params.bitrate_kbps, actual_bytes, job.target_bytes)
         else {
@@ -314,11 +414,8 @@ fn run_export(
             job.target_bytes
         );
         params.bitrate_kbps = corrected;
-        run_ffmpeg(
-            &ffmpeg,
+        encode(
             &params,
-            slot,
-            report,
             ProgressPhase {
                 state: ExportState::Adjusting,
                 start: FIRST_PASS_PROGRESS_SPAN + correction_span * (pass - 1) as f32,
@@ -327,20 +424,7 @@ fn run_export(
         )?;
     }
 
-    let output_bytes = file_size(staged.temporary())?;
-    if output_bytes > job.target_bytes {
-        log::warn!(
-            "Output {output_bytes} B exceeds target {} B and cannot get any smaller",
-            job.target_bytes
-        );
-    }
-    slot.check_cancelled()?;
-    let output_path = staged.commit(!request.keep_existing)?;
-    Ok(ExportResult {
-        output_path: output_path.to_string_lossy().to_string(),
-        output_bytes,
-        target_bytes: job.target_bytes,
-    })
+    Ok(())
 }
 
 fn file_size(path: &Path) -> Result<u64> {
@@ -360,7 +444,8 @@ struct ProgressPhase {
 /// Runs one FFmpeg pass, streaming progress and honouring cancellation.
 fn run_ffmpeg(
     ffmpeg: &Path,
-    params: &EncodeParams,
+    arguments: &[String],
+    total_seconds: f64,
     slot: &ExportSlot,
     report: Report,
     phase: ProgressPhase,
@@ -370,7 +455,7 @@ fn run_ffmpeg(
 
     let mut command = Command::new(ffmpeg);
     command
-        .args(ffmpeg::build_encode_command(params))
+        .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -396,7 +481,7 @@ fn run_ffmpeg(
         String::from_utf8_lossy(&text).to_string()
     });
 
-    let total_seconds = (params.end_seconds - params.start_seconds).max(0.001);
+    let total_seconds = total_seconds.max(0.001);
     for line in stdout
         .into_iter()
         .flat_map(|stdout| BufReader::new(stdout).lines())
@@ -561,7 +646,7 @@ mod real_ffmpeg_tests {
         let work = Workspace::new("fullhd");
         let clip = work.clip(
             "clip.mp4",
-            "-f lavfi -i testsrc2=s=1920x1080:r=30:d=2 -f lavfi -i sine=d=2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p",
+            "-f lavfi -i testsrc2=s=1920x1080:r=30:d=2 -f lavfi -i sine=d=2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a mp3",
         );
         let (_, out) = export(&work, &clip, 10.0, "original");
         assert_eq!((out.width, out.height), (1920, 1080));
@@ -617,7 +702,7 @@ mod real_ffmpeg_tests {
         let slot = ExportSlot::default();
         let _guard = slot.begin().expect("free");
         let outcome = run_export(
-            &request(&clip, &work.path("out.mp4"), 10.0, 30.0),
+            &request(&clip, &work.path("out.mp4"), 10.0, 29.0),
             &meta,
             &slot,
             &|progress| {
@@ -712,8 +797,84 @@ mod real_ffmpeg_tests {
             "-f lavfi -i testsrc2=s=320x240:r=30:d=1 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -metadata location=+12.3456+065.4321/",
         );
         assert!(field(&clip, "format_tags").contains("+12.3456"));
-        let (path, _) = export(&work, &clip, 10.0, "original");
-        assert!(!field(&path, "format_tags").contains("+12.3456"));
+        // Copied as it is, and encoded.
+        for format in ["original", "vertical"] {
+            let (path, _) = export(&work, &clip, 10.0, format);
+            assert!(
+                !field(&path, "format_tags").contains("+12.3456"),
+                "{format}"
+            );
+        }
+    }
+
+    /// The packets themselves, so that a single changed bit shows.
+    fn packets(path: &str) -> String {
+        let ffmpeg = ffmpeg::resolve_ffmpeg_path().expect("bundled FFmpeg");
+        let output = Command::new(ffmpeg)
+            .args(["-v", "error", "-i", path, "-map", "0", "-c", "copy"])
+            .args(["-f", "streamhash", "-hash", "md5", "-"])
+            .output()
+            .expect("FFmpeg starts");
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        assert!(text.contains("MD5="), "{text}");
+        text
+    }
+
+    #[test]
+    fn a_video_that_already_fits_goes_out_without_loss() {
+        let work = Workspace::new("fits");
+        let clip = work.clip(
+            "clip.mp4",
+            "-f lavfi -i testsrc2=s=640x360:r=30:d=2 -f lavfi -i sine=d=2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac",
+        );
+        let sideways = work.path("sideways.mov");
+        run([
+            "-display_rotation",
+            "90",
+            "-i",
+            &clip,
+            "-c",
+            "copy",
+            &sideways,
+        ]);
+        let recording = work.path("recording.mkv");
+        run(["-i", &clip, "-c", "copy", &recording]);
+
+        for source in [&clip, &sideways, &recording] {
+            let meta = probe(source);
+            let output = work.path("out.mp4");
+            let request = request(source, &output, 10.0, meta.duration_seconds);
+            let exported = run_export(&request, &meta, &ExportSlot::default(), &|_| {})
+                .expect("the export works");
+            assert!(exported.untouched, "{source}");
+            assert_eq!(packets(&output), packets(source), "{source}");
+            let out = probe(&output);
+            assert_eq!((out.width, out.height), (meta.width, meta.height));
+            assert!((out.duration_seconds - meta.duration_seconds).abs() < 0.1);
+        }
+        assert_eq!(probe(&sideways).height, 640);
+
+        // A player that trims without encoding leaves the cut part inside.
+        let trimmed = work.path("trimmed.mp4");
+        run(["-ss", "0.9", "-i", &clip, "-c", "copy", &trimmed]);
+        assert!(ffmpeg::has_hidden_start(&trimmed, 0));
+        assert!(!ffmpeg::has_hidden_start(&clip, 0));
+        let meta = probe(&trimmed);
+        let request_trimmed = request(
+            &trimmed,
+            &work.path("shown.mp4"),
+            10.0,
+            meta.duration_seconds,
+        );
+        let shown = run_export(&request_trimmed, &meta, &ExportSlot::default(), &|_| {})
+            .expect("the export works");
+        assert!(!shown.untouched);
+
+        // One second less is a cut, and a cut is encoded.
+        let request = request(&clip, &work.path("cut.mp4"), 10.0, 1.0);
+        let cut = run_export(&request, &probe(&clip), &ExportSlot::default(), &|_| {})
+            .expect("the export works");
+        assert!(!cut.untouched);
     }
 
     /// `-live 1` leaves the length out, like a recording made by a browser.
@@ -758,8 +919,12 @@ mod real_ffmpeg_tests {
         ]);
         let meta = probe(&clip);
         assert_eq!((meta.width, meta.height), (640, 360));
+        // Copied as it is, and encoded.
         let (_, out) = export(&work, &clip, 10.0, "original");
         assert_eq!((out.width, out.height), (640, 360));
+        let (_, out) = export(&work, &clip, 10.0, "vertical");
+        assert!(out.height > out.width);
+        assert!(out.duration_seconds > 0.8, "{out:?}");
     }
 
     #[test]
@@ -799,6 +964,54 @@ mod real_ffmpeg_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_whole_unchanged_video_goes_out_as_it_is() {
+        let meta = VideoMetadata {
+            path: "clip.mp4".to_string(),
+            file_name: "clip.mp4".to_string(),
+            duration_seconds: 60.0,
+            width: 1920,
+            height: 1080,
+            fps: 60.0,
+            size_bytes: 14 * 1024 * 1024,
+            has_audio: true,
+            video_codec: Some("h264".to_string()),
+            audio_codec: Some("aac".to_string()),
+            video_index: 0,
+            audio_index: Some(1),
+            is_hdr: false,
+            plays_everywhere: true,
+        };
+        let whole = EncodeRequest {
+            input_path: "clip.mp4".to_string(),
+            output_path: "out.mp4".to_string(),
+            target: 20.0,
+            start_seconds: 0.0,
+            end_seconds: 60.0,
+            format: "original".to_string(),
+            keep_audio: true,
+            keep_existing: true,
+        };
+        assert!(already_fits(&whole, &meta));
+
+        let with = |change: fn(&mut EncodeRequest)| {
+            let mut request = whole.clone();
+            change(&mut request);
+            already_fits(&request, &meta)
+        };
+        assert!(!with(|request| request.target = 10.0));
+        assert!(!with(|request| request.start_seconds = 1.0));
+        assert!(!with(|request| request.end_seconds = 60.0 - 1.0 / 240.0));
+        assert!(!with(|request| request.format = "vertical".to_string()));
+        assert!(!with(|request| request.keep_audio = false));
+
+        let other = VideoMetadata {
+            plays_everywhere: false,
+            ..meta
+        };
+        assert!(!already_fits(&whole, &other));
+    }
 
     #[test]
     fn a_full_disk_is_named() {

@@ -7,6 +7,8 @@ export type ExportResult = {
   outputPath: string;
   outputBytes: number;
   targetBytes: number;
+  /** The video already fitted, so nothing was compressed. */
+  untouched: boolean;
 };
 
 /** What every command rejects with. The code is translated; the message is not. */

@@ -29,6 +29,9 @@ pub struct VideoMetadata {
     pub video_index: u32,
     pub audio_index: Option<u32>,
     pub is_hdr: bool,
+    /// The file is already what an export would make, so when it is small enough
+    /// it can go out with no loss at all.
+    pub plays_everywhere: bool,
 }
 
 #[derive(Deserialize)]
@@ -50,6 +53,8 @@ struct ProbeStream {
     r_frame_rate: Option<String>,
     duration: Option<String>,
     color_transfer: Option<String>,
+    pix_fmt: Option<String>,
+    field_order: Option<String>,
     #[serde(default)]
     disposition: ProbeDisposition,
     #[serde(default)]
@@ -117,6 +122,40 @@ impl ProbeStream {
     }
 }
 
+/// More than this and phones start to drop frames, so it is encoded at 60.
+const MAX_SHARED_FPS: f64 = 61.0;
+/// 4K, the largest H.264 picture that graphics chips decode everywhere.
+const MAX_SHARED_PIXELS: u64 = 3840 * 2160;
+
+/// H.264 in the usual colours, with AAC sound or none. Discord shows it inside the
+/// chat on every device, which is not true for HEVC, AV1 or 10-bit H.264. What the
+/// export always evens out (interlacing, pixels that are not square) is left out.
+fn plays_everywhere(
+    format: &ProbeFormat,
+    video: &ProbeStream,
+    audio: Option<&ProbeStream>,
+) -> bool {
+    let known_file = format
+        .format_name
+        .as_deref()
+        .is_some_and(|name| name.contains("mp4") || name.contains("matroska"));
+    let (width, height) = video.display_size();
+    let usual_picture = matches!(video.pix_fmt.as_deref(), Some("yuv420p" | "yuvj420p"))
+        && !video.is_hdr()
+        && matches!(video.field_order.as_deref(), None | Some("progressive"))
+        && matches!(
+            video.sample_aspect_ratio.as_deref(),
+            None | Some("1:1" | "0:1")
+        )
+        && (1.0..=MAX_SHARED_FPS).contains(&video.frame_rate())
+        && u64::from(width) * u64::from(height) <= MAX_SHARED_PIXELS;
+    let usual_sound = match audio {
+        Some(stream) => stream.codec_name.as_deref() == Some("aac"),
+        None => true,
+    };
+    known_file && video.codec_name.as_deref() == Some("h264") && usual_picture && usual_sound
+}
+
 /// `None` when either side is not a positive number, so "0/0" and "0:1" never
 /// turn into NaN or infinity.
 fn parse_fraction(value: &str, separator: char) -> Option<f64> {
@@ -139,6 +178,7 @@ fn parse_seconds(value: &str) -> Option<f64> {
 
 #[derive(Deserialize)]
 struct ProbeFormat {
+    format_name: Option<String>,
     duration: Option<String>,
     size: Option<String>,
 }
@@ -211,6 +251,7 @@ pub async fn probe_video(input_path: &str) -> Result<VideoMetadata> {
         Some(duration) => duration,
         None => measure_duration(&ffprobe, input_path, video_stream.index).await?,
     };
+    let plays_everywhere = plays_everywhere(&parsed.format, video_stream, audio_stream);
     let size_bytes = parsed
         .format
         .size
@@ -238,6 +279,7 @@ pub async fn probe_video(input_path: &str) -> Result<VideoMetadata> {
         video_index: video_stream.index,
         audio_index: audio_stream.map(|s| s.index),
         is_hdr: video_stream.is_hdr(),
+        plays_everywhere,
     })
 }
 
@@ -315,6 +357,52 @@ mod tests {
             .expect("the list exists");
         let interface: Vec<&str> = list.split('\'').skip(1).step_by(2).collect();
         assert_eq!(interface, ACCEPTED_VIDEO_EXTENSIONS);
+    }
+
+    #[test]
+    fn only_what_every_device_plays_can_go_out_as_it_is() {
+        const MP4: &str = "mov,mp4,m4a,3gp,3g2,mj2";
+        let video = |changes: &str| {
+            format!(
+                r#"{{"codec_name":"h264","pix_fmt":"yuv420p","width":1920,"height":1080,"avg_frame_rate":"60/1"{changes}}}"#
+            )
+        };
+        let check = |format: &str, video: &str, audio: Option<&str>| {
+            let format = ProbeFormat {
+                format_name: Some(format.to_string()),
+                duration: None,
+                size: None,
+            };
+            let audio = audio.map(|codec| stream(&format!(r#"{{"codec_name":"{codec}"}}"#)));
+            plays_everywhere(&format, &stream(video), audio.as_ref())
+        };
+
+        let usual = video("");
+        assert!(check(MP4, &usual, Some("aac")));
+        assert!(check("matroska,webm", &usual, None));
+        assert!(!check("avi", &usual, None));
+        assert!(!check(MP4, &usual, Some("pcm_s16le")));
+        for (from, to) in [
+            ("h264", "hevc"),
+            ("yuv420p", "yuv420p10le"),
+            ("60/1", "120/1"),
+            ("60/1", "0/0"),
+            ("1080", "4400"),
+        ] {
+            assert!(!check(MP4, &usual.replace(from, to), None), "{to}");
+        }
+        for change in [
+            r#","color_transfer":"arib-std-b67""#,
+            r#","field_order":"tt""#,
+            r#","sample_aspect_ratio":"64:45""#,
+        ] {
+            assert!(!check(MP4, &video(change), None), "{change}");
+        }
+        assert!(check(
+            MP4,
+            &video(r#","field_order":"progressive","sample_aspect_ratio":"1:1""#),
+            None
+        ));
     }
 
     #[test]
