@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
 import { Slider } from '../../components/ui/Slider';
 import { Toggle } from '../../components/ui/Toggle';
-import { installContextMenu, isContextMenuInstalled, openExternalLink, uninstallContextMenu } from '../../lib/tauri';
+import { isContextMenuInstalled, openExternalLink, setContextMenu } from '../../lib/tauri';
 import { usePresets } from '../../lib/PresetProvider';
 import { useLocale } from '../../lib/locale';
 import { LOCALE_LABELS, SUPPORTED_LOCALES, type Locale } from '../../lib/i18n';
@@ -30,7 +30,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   default_output: 'same_folder',
   default_format: 'original',
   keep_audio_default: true,
-  default_preset_id: 'discord-free',
+  default_preset_id: 'discord-free-20',
   auto_open_output_folder: false,
   output_filename_template: '{target}mb_{name}',
   timeline_thumbnail_count: 12,
@@ -74,23 +74,12 @@ export function SettingsPage() {
     }
   };
 
-  const handleInstallMenu = async () => {
+  const handleContextMenu = async (enabled: boolean) => {
     try {
-      const success = await installContextMenu(presets);
-      setContextMenuInstalled(success);
-      setStatus(success ? t('settings.menuInstalled') : t('settings.menuUnchanged'));
+      setContextMenuInstalled(await setContextMenu(enabled));
+      setStatus(enabled ? t('settings.menuInstalled') : t('settings.menuRemoved'));
     } catch {
-      setStatus(t('settings.menuInstallFailed'));
-    }
-  };
-
-  const handleUninstallMenu = async () => {
-    try {
-      const success = await uninstallContextMenu();
-      setContextMenuInstalled(false);
-      setStatus(success ? t('settings.menuRemoved') : t('settings.menuUnchanged'));
-    } catch {
-      setStatus(t('settings.menuRemoveFailed'));
+      setStatus(enabled ? t('settings.menuInstallFailed') : t('settings.menuRemoveFailed'));
     }
   };
 
@@ -192,7 +181,7 @@ export function SettingsPage() {
                 </div>
               </div>
               <p className="mb-3 text-[11px] text-white/35">{t('settings.contextMenuDescription')}</p>
-              <div className="grid gap-2 sm:grid-cols-2"><Button onClick={handleInstallMenu} className="inline-flex items-center justify-center gap-2 bg-[#1d9e75] text-xs hover:bg-[#188866]"><FolderOpen size={14} />{t('settings.forceInstall')}</Button><Button onClick={handleUninstallMenu} variant="ghost" className="inline-flex items-center justify-center border border-white/10 bg-white/[0.04] text-xs">{t('settings.removeMenu')}</Button></div>
+              <div className="grid gap-2 sm:grid-cols-2"><Button onClick={() => void handleContextMenu(true)} className="inline-flex items-center justify-center gap-2 bg-[#1d9e75] text-xs hover:bg-[#188866]"><FolderOpen size={14} />{t('settings.forceInstall')}</Button><Button onClick={() => void handleContextMenu(false)} variant="ghost" className="inline-flex items-center justify-center border border-white/10 bg-white/[0.04] text-xs">{t('settings.removeMenu')}</Button></div>
             </section>}
           </div>
         </main>

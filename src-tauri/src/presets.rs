@@ -1,4 +1,5 @@
-use crate::errors::{DropCutError, Result};
+use crate::errors::Result;
+use crate::store;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -38,7 +39,7 @@ impl ClipPreset {
 
 pub fn default_presets() -> Vec<ClipPreset> {
     [
-        ("discord-free", "10 MB", 10.0, "Discord Free"),
+        ("discord-free", "10 MB", 10.0, ""),
         ("discord-free-20", "20 MB", 20.0, "Discord Free"),
         ("discord-nitro", "50 MB", 50.0, "Nitro Basic"),
         ("discord-nitro-max", "500 MB", 500.0, "Nitro"),
@@ -93,14 +94,8 @@ pub fn load_presets_headless() -> Vec<ClipPreset> {
 }
 
 pub fn save_presets_to_path(path: PathBuf, presets: Vec<ClipPreset>) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| DropCutError::Message(e.to_string()))?;
-    }
     let presets: Vec<ClipPreset> = presets.into_iter().map(ClipPreset::normalized).collect();
-    let content =
-        serde_json::to_string_pretty(&presets).map_err(|e| DropCutError::Message(e.to_string()))?;
-    fs::write(path, content).map_err(|e| DropCutError::Message(e.to_string()))?;
-    Ok(())
+    store::save_json(&path, &presets)
 }
 
 pub fn save_presets(app_handle: &tauri::AppHandle, presets: Vec<ClipPreset>) -> Result<()> {

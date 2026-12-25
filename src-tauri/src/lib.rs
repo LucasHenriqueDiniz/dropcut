@@ -14,6 +14,7 @@ mod output;
 mod presets;
 mod quality;
 mod settings;
+mod store;
 mod video_encode;
 mod video_probe;
 
@@ -66,19 +67,7 @@ pub fn run(args: Vec<String>) {
             } else if let Some(config) = app.config().app.windows.first() {
                 WebviewWindowBuilder::from_config(app, config)?.build()?;
 
-                let handle = app.app_handle().clone();
-                std::thread::spawn(move || {
-                    // Never from a debug build: `tauri dev` would point every
-                    // right-click at target\debug\dropcut.exe, which is gone
-                    // on the next rebuild, hijacking the installed app's menu.
-                    if cfg!(debug_assertions) {
-                        return;
-                    }
-                    if matches!(context_menu::is_context_menu_installed(), Ok(false)) {
-                        let presets = presets::load_presets(&handle);
-                        let _ = context_menu::install_context_menu(&presets);
-                    }
-                });
+                commands::refresh_context_menu(app.app_handle().clone());
             }
             Ok(())
         })
@@ -91,8 +80,7 @@ pub fn run(args: Vec<String>) {
             commands::save_presets,
             commands::get_settings,
             commands::save_settings,
-            commands::install_context_menu,
-            commands::uninstall_context_menu,
+            commands::set_context_menu,
             commands::is_context_menu_installed,
             commands::is_background_launch,
             commands::start_background_compress,

@@ -203,11 +203,25 @@ pub fn get_settings(app: AppHandle) -> AppSettings {
 }
 
 #[tauri::command]
-pub fn save_settings(app: AppHandle, settings: AppSettings) -> Result<(), String> {
+pub fn save_settings(app: AppHandle, mut settings: AppSettings) -> Result<(), String> {
+    // Only the menu commands decide this one. A settings page opened before the
+    // menu was removed would otherwise bring it back.
+    settings.context_menu = settings::load_settings(&app).context_menu;
     settings::save_settings(&app, settings).map_err(|e| {
         emit_log(&app, "ERROR", &format!("Failed to save settings: {}", e));
         e.to_string()
-    })
+    })?;
+    refresh_context_menu(app);
+    Ok(())
+}
+
+/// The entries carry the presets and the language, so both have to update them.
+pub fn refresh_context_menu(app: AppHandle) {
+    std::thread::spawn(move || {
+        if let Err(error) = context_menu::refresh(&app) {
+            log::warn!("Could not update the right-click menu: {error}");
+        }
+    });
 }
 
 #[tauri::command]
@@ -220,34 +234,22 @@ pub fn save_presets(app: AppHandle, presets: Vec<ClipPreset>) -> Result<(), Stri
     presets::save_presets(&app, presets).map_err(|e| {
         emit_log(&app, "ERROR", &format!("Failed to save presets: {}", e));
         e.to_string()
-    })
+    })?;
+    refresh_context_menu(app);
+    Ok(())
+}
+
+/// Adds or removes the right-click menu, and remembers the choice. Returns
+/// whether the menu is there now.
+#[tauri::command]
+pub async fn set_context_menu(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    context_menu::set_enabled(&app, enabled)?;
+    Ok(context_menu::is_installed())
 }
 
 #[tauri::command]
-pub fn install_context_menu(
-    app: AppHandle,
-    presets: Option<Vec<ClipPreset>>,
-) -> Result<bool, String> {
-    emit_log(&app, "INFO", "Installing context menu...");
-    let presets = presets.unwrap_or_else(|| presets::load_presets(&app));
-    context_menu::install_context_menu(&presets).map_err(|e| {
-        emit_log(&app, "ERROR", &format!("Menu install failed: {}", e));
-        e.to_string()
-    })
-}
-
-#[tauri::command]
-pub fn uninstall_context_menu(app: AppHandle) -> Result<bool, String> {
-    emit_log(&app, "INFO", "Uninstalling context menu...");
-    context_menu::uninstall_context_menu().map_err(|e| {
-        emit_log(&app, "ERROR", &format!("Menu uninstall failed: {}", e));
-        e.to_string()
-    })
-}
-
-#[tauri::command]
-pub fn is_context_menu_installed(_app: AppHandle) -> Result<bool, String> {
-    context_menu::is_context_menu_installed().map_err(|e| e.to_string())
+pub fn is_context_menu_installed() -> bool {
+    context_menu::is_installed()
 }
 
 #[tauri::command]

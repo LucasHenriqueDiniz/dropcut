@@ -41,7 +41,7 @@ export function LocaleProvider({ children }: PropsWithChildren) {
 
     if (!hydrated) return;
     getSettings()
-      .then((settings) => saveSettings({ ...settings, locale }))
+      .then((settings) => (settings.locale === locale ? undefined : saveSettings({ ...settings, locale })))
       .catch((error) => console.error('Failed to save locale to Rust config', error));
   }, [hydrated, locale]);
 

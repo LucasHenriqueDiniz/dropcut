@@ -1,5 +1,6 @@
 use crate::errors::{DropCutError, Result};
 use crate::presets::config_dir_from_env;
+use crate::store;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -51,13 +52,7 @@ fn load_history_from_path(path: &Path) -> Vec<HistoryEntry> {
 }
 
 fn save_history_to_path(path: &Path, entries: &[HistoryEntry]) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| DropCutError::Message(e.to_string()))?;
-    }
-    let content =
-        serde_json::to_string_pretty(entries).map_err(|e| DropCutError::Message(e.to_string()))?;
-    fs::write(path, content).map_err(|e| DropCutError::Message(e.to_string()))?;
-    Ok(())
+    store::save_json(path, entries)
 }
 
 fn prune_entries(entries: Vec<HistoryEntry>) -> Vec<HistoryEntry> {

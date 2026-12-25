@@ -137,7 +137,6 @@ export const en = {
     saveFailed: 'Failed to save settings.',
     menuInstalled: 'Windows context menu installed for visible presets.',
     menuRemoved: 'Windows context menu removed.',
-    menuUnchanged: 'Context menu was not changed.',
     menuInstallFailed: 'Failed to install context menu.',
     menuRemoveFailed: 'Failed to remove context menu.',
     defaultsRestored: 'Defaults restored. Save to persist them.',
