@@ -1,0 +1,1 @@
+Add-Type -Name M -Namespace Anim -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, int p, System.IntPtr v, uint f);'; [void][Anim.M]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3) # animations are off on a server, and on everywhere else
