@@ -86,6 +86,27 @@ pub fn is_same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
+const TEMPORARY_PREFIX: &str = "dropcut-exporting-";
+/// FFmpeg writes all the time, so a file untouched for this long has no owner.
+const ABANDONED_AFTER: Duration = Duration::from_secs(60 * 60);
+
+/// An export killed halfway cannot clean up after itself. The next one does.
+fn remove_abandoned(folder: &Path) {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    for entry in entries {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let ours = name.starts_with(TEMPORARY_PREFIX) && name.ends_with(".mp4");
+        let untouched = || {
+            let modified = entry.metadata().and_then(|metadata| metadata.modified());
+            modified.is_ok_and(|time| time.elapsed().is_ok_and(|age| age > ABANDONED_AFTER))
+        };
+        if ours && untouched() {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// An export being written. Dropping it without `commit` leaves nothing behind.
 #[derive(Debug)]
 pub struct StagedOutput {
@@ -102,19 +123,17 @@ impl StagedOutput {
             .map(|time| time.as_millis())
             .unwrap_or_default();
         let temporary = folder.join(format!(
-            "dropcut-exporting-{}-{stamp}.mp4",
+            "{TEMPORARY_PREFIX}{}-{stamp}.mp4",
             std::process::id()
         ));
+        remove_abandoned(folder);
 
         // Fails now, with a clear reason, instead of after FFmpeg has started.
         OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&temporary)
-            .map_err(|error| match error.kind() {
-                ErrorKind::NotFound => DropCutError::FileNotFound(folder.display().to_string()),
-                _ => DropCutError::from_write(&error, folder),
-            })?;
+            .map_err(|error| DropCutError::from_write(&error, folder))?;
 
         Ok(Self {
             temporary,
@@ -129,13 +148,17 @@ impl StagedOutput {
 
     /// Moves the finished file into place and returns where it ended up.
     ///
-    /// The target can be open in a player by now. The export is already paid
+    /// `replace` says that the user agreed to lose a file with this name. The
+    /// target can also be open in a player by now. The export is already paid
     /// for, so it goes to the next free name instead of being thrown away.
-    pub fn commit(mut self) -> Result<PathBuf> {
-        let mut failure = match self.move_to(&self.target.clone()) {
-            Ok(()) => return Ok(self.finish(self.target.clone())),
-            Err(error) => error,
-        };
+    pub fn commit(mut self, replace: bool) -> Result<PathBuf> {
+        let mut failure = std::io::Error::from(ErrorKind::AlreadyExists);
+        if replace || !self.target.exists() {
+            match self.move_to(&self.target.clone()) {
+                Ok(()) => return Ok(self.finish(self.target.clone())),
+                Err(error) => failure = error,
+            }
+        }
 
         let folder = self.target.parent().unwrap_or_else(|| Path::new("."));
         let stem = self
@@ -273,17 +296,50 @@ mod tests {
 
         let staged = StagedOutput::create(target.clone()).expect("staged");
         fs::write(staged.temporary(), "new export").expect("write");
-        assert_eq!(staged.commit().expect("commit"), target);
+        assert_eq!(staged.commit(true).expect("commit"), target);
 
         assert_eq!(folder.files(), ["out.mp4"]);
         assert_eq!(fs::read_to_string(&target).expect("read"), "new export");
+    }
+
+    /// Two right-click exports of one video can pick the same name while they
+    /// wait in the queue, when the name template has no size in it.
+    #[test]
+    fn an_export_nobody_confirmed_replaces_nothing() {
+        let folder = Folder::new("confirm");
+        let target = folder.0.join("out.mp4");
+        let staged = StagedOutput::create(target.clone()).expect("staged");
+        fs::write(staged.temporary(), "second export").expect("write");
+        fs::write(&target, "first export").expect("write");
+
+        assert_eq!(
+            staged.commit(false).expect("commit"),
+            folder.0.join("out_1.mp4")
+        );
+        assert_eq!(fs::read_to_string(&target).expect("read"), "first export");
+    }
+
+    #[test]
+    fn leftovers_of_a_killed_export_are_removed() {
+        let folder = Folder::new("leftovers");
+        let old = SystemTime::now() - ABANDONED_AFTER * 2;
+        for (name, modified) in [
+            ("dropcut-exporting-1-1.mp4", old),
+            ("dropcut-exporting-2-2.mp4", SystemTime::now()),
+            ("holiday.mp4", old),
+        ] {
+            let file = fs::File::create(folder.0.join(name)).expect("file");
+            file.set_modified(modified).expect("date");
+        }
+        remove_abandoned(&folder.0);
+        assert_eq!(folder.files(), ["dropcut-exporting-2-2.mp4", "holiday.mp4"]);
     }
 
     #[test]
     fn a_missing_folder_is_reported_before_encoding() {
         let error = StagedOutput::create(PathBuf::from("no-such-folder/out.mp4"))
             .expect_err("there is no folder");
-        assert_eq!(error.code(), "fileNotFound");
+        assert_eq!(error.code(), "folderMissing");
     }
 
     /// Windows and macOS ignore case, so a second spelling is the same video.
@@ -314,7 +370,10 @@ mod tests {
 
         let staged = StagedOutput::create(target).expect("staged");
         fs::write(staged.temporary(), "new export").expect("write");
-        assert_eq!(staged.commit().expect("commit"), folder.0.join("out_1.mp4"));
+        assert_eq!(
+            staged.commit(true).expect("commit"),
+            folder.0.join("out_1.mp4")
+        );
         assert_eq!(folder.files(), ["out.mp4", "out_1.mp4"]);
     }
 }

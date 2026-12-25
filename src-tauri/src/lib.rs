@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod child_job;
 mod commands;
 mod context_menu;
 mod errors;
@@ -12,6 +14,7 @@ mod output;
 mod presets;
 mod quality;
 mod settings;
+mod store;
 mod video_encode;
 mod video_probe;
 

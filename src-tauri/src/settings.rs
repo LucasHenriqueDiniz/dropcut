@@ -1,5 +1,6 @@
 use crate::errors::Result;
 use crate::presets::config_dir_from_env;
+use crate::store;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -68,13 +69,5 @@ pub fn load_settings_headless() -> AppSettings {
 }
 
 pub fn save_settings(app_handle: &tauri::AppHandle, settings: AppSettings) -> Result<()> {
-    let path = get_settings_path(app_handle);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| crate::errors::DropCutError::Message(e.to_string()))?;
-    }
-    let content = serde_json::to_string_pretty(&settings)
-        .map_err(|e| crate::errors::DropCutError::Message(e.to_string()))?;
-    fs::write(path, content).map_err(|e| crate::errors::DropCutError::Message(e.to_string()))?;
-    Ok(())
+    store::save_json(&get_settings_path(app_handle), &settings)
 }
