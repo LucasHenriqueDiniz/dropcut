@@ -1,0 +1,35 @@
+name: Look
+on: { push: { branches: ["proof/look"] } }
+permissions: { contents: read }
+concurrency: { group: look, cancel-in-progress: true }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - if: contains(github.event.head_commit.message, '[today]')
+        run: |
+          git fetch -q --depth 1 origin tag v0.2.2
+          git worktree add -q old v0.2.2
+          cd old && npm ci --no-audit --no-fund && npx vite build && cd ..
+          node proof/today.mjs out-today
+      - run: npx tsc --noEmit
+      - run: npx vite build --config vite.look.config.ts
+      - run: node proof/shoot.mjs out
+      - if: contains(github.event.head_commit.message, '[video]')
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          node proof/film.mjs out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: look
+          compression-level: 0
+          path: |
+            dist-look
+            out
+            out-today
