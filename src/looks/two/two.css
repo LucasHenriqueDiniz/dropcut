@@ -27,7 +27,7 @@
 .two .second:hover { background: #4f406f; }
 
 /* Nothing open yet. */
-.two .home { grid-row: 2 / -1; display: grid; grid-template-columns: minmax(0, 1fr) clamp(330px, 29vw, 460px); gap: 20px; padding: 8px 20px 20px; min-height: 0; }
+.two .home { grid-row: 2 / -1; display: grid; grid-template-columns: minmax(0, 1fr) clamp(330px, 29vw, 460px); grid-template-rows: minmax(0, 1fr); gap: 20px; padding: 8px 20px 20px; min-height: 0; }
 .two .drop { position: relative; display: grid; grid-template-rows: 1fr auto; padding: 44px 44px 28px; border-radius: 32px; overflow: hidden; container-type: size; background: linear-gradient(160deg, #5b2fd6, #3a1c94 70%); }
 .two .drop h1 { font-size: min(9.2cqw, 12cqh); white-space: nowrap; }
 .two .drop p { margin: 18px 0 26px; font-size: 22px; }
@@ -40,13 +40,14 @@
 .two .drop:hover .pile img:nth-child(1) { transform: translate(8px, -10px) rotate(3deg); }
 .two .drop:hover .pile img:nth-child(3) { transform: translate(6px, 12px) rotate(-3deg); }
 .two .recents { display: flex; flex-direction: column; padding: 26px 16px 16px; border-radius: 32px; background: var(--high); }
+.two .recents ul { flex: 1; min-height: 0; overflow: auto; margin-bottom: 12px; }
 .two .recents h2 { margin: 0 10px 14px; font-size: 27px; }
 .two .recents li { display: flex; align-items: center; gap: 4px; padding: 9px 10px; border-radius: 18px; }
 .two .recents li:hover { background: var(--higher); }
 .two .recents img { width: 88px; height: 54px; margin-right: 9px; border-radius: 12px; object-fit: cover; }
 .two .recents li p { flex: 1; min-width: 0; }
-.two .recents li b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-.two .recents li span { color: var(--soft); }
+.two .recents li b { display: block; font-weight: 700; line-height: 1.15; }
+.two .recents li span { color: var(--soft); white-space: nowrap; }
 .two .recents button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 13px; color: var(--soft); }
 .two .recents button:hover { background: var(--sunny); color: var(--ink); }
 .two .tip { margin-top: auto; padding: 18px 20px; border-radius: 22px; background: var(--mint); color: #0d2f25; font-weight: 600; }
@@ -141,7 +142,7 @@
 .two .sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .two .sheet h2 { font-size: 36px; }
 .two .sheet header button { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 15px; background: #eadfc9; }
-.two .sheet h3 { margin: 22px 0 8px; font: 800 19px/1.2 var(--display); }
+.two .sheet h3 { margin: 15px 0 7px; font: 800 19px/1.2 var(--display); }
 .two .sheet :focus-visible { outline-color: #5b2fd6; }
 .two .list { display: grid; gap: 8px; margin-top: 14px; }
 .two .list li { display: flex; align-items: center; gap: 6px; min-height: 72px; padding: 0 10px 0 20px; border-radius: 20px; background: #eee4cf; }
@@ -161,7 +162,7 @@
 .two dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .two dl div { padding: 13px 14px; border-radius: 18px; background: #5b2fd6; color: #fff; }
 .two dt { font: 820 19px/1.1 var(--display); white-space: nowrap; }
-.two .switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 58px; padding: 8px 14px 8px 18px; border-radius: 18px; background: #eee4cf; text-align: left; }
+.two .switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 54px; padding: 5px 14px 5px 18px; border-radius: 18px; background: #eee4cf; text-align: left; }
 .two .switch + .switch { margin-top: 8px; }
 .two .switch b { font-weight: 750; }
 .two .switch small { display: block; font-size: 15px; }
@@ -189,10 +190,8 @@
 .two.mini .ready .lane { background: rgb(13 47 37 / 0.2); }
 .two.mini .ready .lane i { background: var(--ink); }
 
-.two .menu { margin-top: 8px; padding: 16px 14px 14px; border-radius: 18px; background: #5b2fd6; font-size: 14.5px; }
-.two .menu figure { position: absolute; left: 14px; bottom: 14px; width: 92px; }
-.two .menu figure img { height: 58px; }
-.two .menu figcaption { display: none; }
+.two .menu { margin-top: 8px; padding: 12px 12px 14px; border-radius: 18px; background: #5b2fd6; font-size: 14.5px; }
+.two .menu figure, .two .menu > ul > li:first-child, .two .menu > ul > li:last-child { display: none; }
 .two .menu > ul { margin: 0; }
 .two .menu li { min-height: 34px; gap: 9px; padding: 0 10px; }
 .two .menu .more ul { left: 112px; top: auto; bottom: -6px; display: flex; align-items: center; min-width: 0; padding: 4px; }
@@ -214,4 +213,7 @@
   .two .pile { right: 24px; bottom: 100px; }
   .two .drop .pick button { min-width: 0; padding-inline: 11px; }
   .two .said h2 { font-size: 30px; }
+  .two .recents { padding: 18px 8px 10px; }
+  .two .recents img { width: 66px; height: 44px; }
+  .two .recents button { width: 40px; }
 }
