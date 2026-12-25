@@ -1,5 +1,6 @@
 use crate::context_menu;
 use crate::ffmpeg;
+use crate::frame::FrameShape;
 use crate::headless::{BackgroundArgs, BackgroundState};
 use crate::history::HistoryEntry;
 use crate::log_util::emit_log;
@@ -157,17 +158,18 @@ pub fn estimate_export(
     target_mib: f64,
     duration_seconds: f64,
     keep_audio: bool,
+    source_width: u32,
     source_height: u32,
-    source_fps: f64,
+    // `null` when the probe could not tell, because JSON has no NaN.
+    source_fps: Option<f64>,
+    format: String,
 ) -> quality::EncodeEstimate {
+    let shape = FrameShape::new(&format, source_width, source_height);
     quality::estimate_export(
         target_mib,
         duration_seconds,
         keep_audio,
-        quality::SourceLimits {
-            height: source_height.max(144),
-            fps: source_fps.round().clamp(12.0, 120.0) as u32,
-        },
+        quality::SourceLimits::new(&shape, source_fps.unwrap_or_default()),
     )
 }
 

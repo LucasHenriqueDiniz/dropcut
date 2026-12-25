@@ -2,6 +2,7 @@ mod commands;
 mod context_menu;
 mod errors;
 mod ffmpeg;
+mod frame;
 mod headless;
 mod history;
 mod log_util;

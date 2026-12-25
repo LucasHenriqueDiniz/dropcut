@@ -9,6 +9,7 @@
 //! ladder cannot express that 24 fps is a cliff while 480p to 432p is a gentle
 //! slope, so it kept trading away the wrong thing.
 
+use crate::frame::FrameShape;
 use serde::Serialize;
 
 /// Aim just under the limit; the last slice absorbs rate-control jitter.
@@ -35,12 +36,21 @@ const GPU_MIN_BITRATE_KBPS: i32 = 1500;
 /// the point of diminishing returns, not as a hard requirement.
 const GOOD_BPP: f64 = 0.035;
 
-/// Frame sizes worth considering, tall to short. Finer than a ladder so the
-/// scoring can give up detail gradually instead of in big jumps.
+/// Past this the encoder is only making the file bigger. A three second clip
+/// with a 500 MB target used to ask for more than 1 Gbps, which is a file larger
+/// than its source and, above 2 Gbit of buffer, an outright FFmpeg error.
+const MAX_USEFUL_BPP: f64 = 0.25;
+
+/// Frame sizes worth considering, tall to short, measured on the short side.
+/// Finer than a ladder so the scoring can give up detail gradually instead of in
+/// big jumps. The size of the source itself is always a candidate too.
 const CANDIDATE_HEIGHTS: &[u32] = &[1080, 900, 720, 600, 540, 480, 432, 360, 288, 240, 180];
 /// Frame rates worth considering. Anything under 24 reads as broken motion
 /// rather than as lower quality, which `motion_score` is what encodes.
 const CANDIDATE_FPS: &[u32] = &[60, 50, 30, 24, 20, 15];
+/// Frame rates that do not divide the source drop or repeat frames unevenly,
+/// which shows as a hitch every second. Too fast to notice from 48 fps up.
+const UNEVEN_MOTION_PENALTY: f64 = 0.9;
 
 /// Smallest audio track still worth carrying. AAC-LC at 20 kbps mono is thin
 /// but intelligible, and it is measured to land on the requested rate, so the
@@ -59,8 +69,26 @@ const AUDIO_SAMPLE_RATES: &[(i32, u32)] = &[(24, 22_050), (40, 32_000)];
 /// bits inventing pixels that were never in the file is pure waste.
 #[derive(Debug, Clone, Copy)]
 pub struct SourceLimits {
+    /// Short side of the picture, so 1080 for both 1920x1080 and 1080x1920.
     pub height: u32,
     pub fps: u32,
+    /// Long side over short side of the exported frame.
+    pub aspect: f64,
+}
+
+impl SourceLimits {
+    pub fn new(shape: &FrameShape, fps: f64) -> Self {
+        Self {
+            height: shape.max_short_side,
+            // Unknown frame rates arrive as 0 or NaN; 30 is the least surprising.
+            fps: if fps.is_finite() && fps >= 1.0 {
+                fps.round().clamp(1.0, 240.0) as u32
+            } else {
+                30
+            },
+            aspect: shape.long_over_short(),
+        }
+    }
 }
 
 impl Default for SourceLimits {
@@ -68,6 +96,7 @@ impl Default for SourceLimits {
         Self {
             height: 1080,
             fps: 60,
+            aspect: 16.0 / 9.0,
         }
     }
 }
@@ -154,10 +183,49 @@ fn detail_score(height: u32) -> f64 {
 
 /// How clean the picture will be at this bitrate. Saturates at `GOOD_BPP`,
 /// because past that the extra bits buy nothing the eye will notice.
-fn sharpness_score(video_kbps: i32, height: u32, fps: u32) -> f64 {
-    let pixels = (height as f64 * 16.0 / 9.0) * height as f64;
-    let bpp = (video_kbps as f64 * 1000.0) / (pixels * fps as f64);
+fn sharpness_score(video_kbps: i32, height: u32, fps: u32, aspect: f64) -> f64 {
+    let bpp = (video_kbps as f64 * 1000.0) / pixels_per_second(height, fps, aspect);
     (bpp / GOOD_BPP).min(1.0).sqrt()
+}
+
+fn pixels_per_second(height: u32, fps: u32, aspect: f64) -> f64 {
+    height as f64 * aspect * height as f64 * fps as f64
+}
+
+fn candidate_heights(source: u32) -> Vec<u32> {
+    let mut heights: Vec<u32> = CANDIDATE_HEIGHTS
+        .iter()
+        .copied()
+        .filter(|height| *height < source)
+        .collect();
+    // Exporting at the size of the source avoids a resize that only blurs.
+    heights.insert(0, source.clamp(2, CANDIDATE_HEIGHTS[0]));
+    heights
+}
+
+/// The usual rates plus the ones that keep every frame of this source evenly
+/// spaced: a 25 fps clip has to be able to stay at 25.
+fn candidate_fps(source: u32) -> Vec<u32> {
+    let mut rates: Vec<u32> = CANDIDATE_FPS.to_vec();
+    rates.push(source);
+    if source % 2 == 0 {
+        rates.push(source / 2);
+    }
+    rates.retain(|fps| *fps <= source && *fps <= 60 && *fps >= 15);
+    rates.sort_unstable_by(|a, b| b.cmp(a));
+    rates.dedup();
+    if rates.is_empty() {
+        rates.push(source.max(1));
+    }
+    rates
+}
+
+fn evenness_score(fps: u32, source_fps: u32) -> f64 {
+    if fps >= 48 || source_fps % fps == 0 {
+        1.0
+    } else {
+        UNEVEN_MOTION_PENALTY
+    }
 }
 
 /// Picks the frame plan with the best overall score for this budget.
@@ -165,24 +233,15 @@ fn sharpness_score(video_kbps: i32, height: u32, fps: u32) -> f64 {
 /// The three scores multiply rather than add: a plan that is terrible on any
 /// one axis — a blurry 1080p, a 15 fps stutter — has to lose to a balanced one.
 fn best_frame_plan(video_kbps: i32, source: SourceLimits) -> (u32, u32) {
-    let floor_height = *CANDIDATE_HEIGHTS.last().unwrap_or(&180);
-    let floor_fps = 15;
-    let max_height = source.height.max(floor_height);
-    let max_fps = source.fps.max(floor_fps);
-
-    let mut best = (floor_height, 24);
+    let mut best = (source.height, source.fps);
     let mut best_score = -1.0;
 
-    for &height in CANDIDATE_HEIGHTS {
-        if height > max_height {
-            continue;
-        }
-        for &fps in CANDIDATE_FPS {
-            if fps > max_fps {
-                continue;
-            }
-            let score =
-                detail_score(height) * motion_score(fps) * sharpness_score(video_kbps, height, fps);
+    for height in candidate_heights(source.height) {
+        for fps in candidate_fps(source.fps) {
+            let score = detail_score(height)
+                * motion_score(fps)
+                * evenness_score(fps, source.fps)
+                * sharpness_score(video_kbps, height, fps, source.aspect);
             if score > best_score {
                 best_score = score;
                 best = (height, fps);
@@ -277,6 +336,9 @@ pub fn plan_quality(
         let fits = video_kbps >= MIN_VIDEO_BITRATE_KBPS;
         let video_kbps = video_kbps.max(MIN_VIDEO_BITRATE_KBPS);
         let (height, chosen_fps) = best_frame_plan(video_kbps, source);
+        let useful_kbps =
+            pixels_per_second(height, chosen_fps, source.aspect) * MAX_USEFUL_BPP / 1000.0;
+        let video_kbps = video_kbps.min((useful_kbps as i32).max(MIN_VIDEO_BITRATE_KBPS));
 
         fps = chosen_fps;
         sample_rate = audio_sample_rate;
@@ -434,9 +496,58 @@ mod tests {
         let source = SourceLimits {
             height: 480,
             fps: 30,
+            ..SourceLimits::default()
         };
         let plan = plan_quality(500.0, 60.0, true, source);
         assert_eq!((plan.height, plan.fps), (480, 30));
+    }
+
+    /// 1280x800 used to be shrunk to 720p and 160x120 blown up to 180p.
+    #[test]
+    fn keeps_the_size_of_the_source_when_it_can() {
+        for height in [120, 800, 1000] {
+            let source = SourceLimits {
+                height,
+                fps: 30,
+                ..SourceLimits::default()
+            };
+            assert_eq!(plan_quality(500.0, 60.0, true, source).height, height);
+        }
+    }
+
+    /// 25 fps exported at 24 drops one frame every second.
+    #[test]
+    fn keeps_european_frame_rates() {
+        for (source_fps, target) in [(25, 10.0), (25, 500.0), (50, 500.0), (48, 500.0)] {
+            let source = SourceLimits {
+                fps: source_fps,
+                ..SourceLimits::default()
+            };
+            let plan = plan_quality(target, 60.0, true, source);
+            assert_eq!(
+                source_fps % plan.fps,
+                0,
+                "{source_fps} fps became {}",
+                plan.fps
+            );
+        }
+    }
+
+    /// Bigger than this and FFmpeg refuses `-bufsize`, which is an i32 in bits.
+    #[test]
+    fn a_huge_target_never_asks_for_an_absurd_bitrate() {
+        for duration in [0.5, 1.0, 3.0, 10.0] {
+            let plan = plan_quality(20_000.0, duration, true, SourceLimits::default());
+            assert!(plan.video_kbps < 40_000, "{duration}s planned {plan:?}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_frame_rate_is_not_a_slideshow() {
+        let shape = FrameShape::new("original", 1920, 1080);
+        for fps in [0.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(SourceLimits::new(&shape, fps).fps, 30);
+        }
     }
 
     /// The point of the weighting: choppy motion is worse than a small frame,
