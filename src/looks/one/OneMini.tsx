@@ -27,7 +27,7 @@ export function OneMini() {
       </Hall>
       <section className="report" aria-live="polite">
         <h1>{done ? <em>{megabytes(19.4)}</em> : <><em>{progress}%</em>{many ? ' do 1º de 3' : ''}</>}</h1>
-        <p>{done ? 'Já copiado. Cole com Ctrl+V.' : VIDEO.name}</p>
+        <p>{done ? 'Copiado. É só colar.' : VIDEO.name}</p>
       </section>
       <button className="second" aria-label={done ? 'Mostrar na pasta' : 'Cancelar'}>{done ? <FolderOpen size={22} /> : <X size={24} />}</button>
       <div className={`belt ${done ? '' : 'moving'}`}><i /></div>

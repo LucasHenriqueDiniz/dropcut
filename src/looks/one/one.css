@@ -321,7 +321,7 @@
 @media (orientation: portrait) { .one #look > .window, .two #look > .window { height: 860px; } }
 
 /* The same window in 460 by 160, so that it covers less of the screen. */
-.one.mini .small { --u: 0.315px; }
+.one.mini .small { --u: 0.3px; }
 .one.mini .small .hall { left: 14px; bottom: 25px; }
 .one.mini .small .beam { font-size: 0; }
 .one.mini .small .beam img { width: 15px; border-radius: 4px; }
