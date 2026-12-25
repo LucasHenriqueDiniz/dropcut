@@ -144,6 +144,10 @@ pub fn start(
     batch.state().add(own);
     batch.collect(&line);
 
+    // Asking the graphics card takes a moment, so it happens while the first video
+    // is being read.
+    std::thread::spawn(crate::ffmpeg::nvenc_works);
+
     std::thread::spawn({
         let (app, batch) = (app.clone(), batch.clone());
         move || {
