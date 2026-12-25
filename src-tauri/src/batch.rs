@@ -260,7 +260,9 @@ mod tests {
 
     #[test]
     fn a_file_that_is_gone_is_named() {
-        let error = prepare(&job("no-such-video.mp4")).err().expect("missing");
+        let Err(error) = prepare(&job("no-such-video.mp4")) else {
+            panic!("a missing file cannot be prepared");
+        };
         assert_eq!(error.code(), "fileNotFound");
     }
 
