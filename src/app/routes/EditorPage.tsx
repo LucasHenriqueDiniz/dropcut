@@ -554,7 +554,7 @@ export function EditorPage() {
                 <SlidersHorizontal size={13} /> {t('editor.managePresets')}
               </Link>
               {selectedPreset && estimate && (
-                <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-2.5">
+                <div className="mt-2 rounded-lg border border-white/[0.08] bg-white/[0.03] p-2.5">
                   <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-white/30">{t('editor.plannedQuality')}</p>
                   <div className="grid grid-cols-3 gap-1.5 text-[10px]">
                     <div className="rounded-md bg-black/20 p-2"><p className="font-medium text-white">{estimate.height}p</p><p className="mt-0.5 text-white/35">{t('editor.maxRes')}</p></div>
@@ -565,7 +565,7 @@ export function EditorPage() {
                 </div>
               )}
 
-              <div className="flex flex-wrap gap-1.5">
+              <div className="mt-2 flex flex-wrap gap-1.5">
                 {formatModes.map((mode) => (
                   <button key={mode.id} type="button" onClick={() => setFormat(mode.id as OutputFormat)} className={`rounded-full border px-2.5 py-1 text-[10px] transition ${format === mode.id ? 'border-[#1d9e75] bg-[#4fc3a1]/15 text-[#4fc3a1]' : 'border-white/10 bg-white/[0.06] text-white/50 hover:text-white'}`}>
                     {mode.title}
