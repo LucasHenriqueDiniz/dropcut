@@ -1,6 +1,6 @@
 // The skater of the film of the site. It rides on the progress of an export.
 import { useEffect, useRef } from 'react';
-import { drawCapybara } from './skater.js';
+import { drawCapybara } from './capybara.js';
 
 export function Skater({ riding, joy = false, className }: { riding: boolean; joy?: boolean; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);

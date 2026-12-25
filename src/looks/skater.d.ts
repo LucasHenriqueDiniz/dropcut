@@ -1,1 +1,0 @@
-export function drawCapybara(g: CanvasRenderingContext2D, pose: { x: number; y: number; scale?: number; t: number; rot?: number; crouch?: number; joy?: number; withBird?: boolean; board?: boolean; wheels?: number }): void;

@@ -63,7 +63,7 @@ export function bird(g, x, y, t, flying = 0) {
  * The skater. The origin is the point where the wheels touch the ground.
  * `crouch` goes from 0 to 1, `joy` closes the eye into a smile.
  */
-export function drawCapybara(g, { x, y, scale = 1, t, rot = 0, crouch = 0, joy = 0, withBird = true, board = true, wheels = 1 }) {
+export function drawCapybara(g, { x, y, scale = 1, t, rot = 0, crouch = 0, joy = 0, withBird = true, board = true, wheels = 1, walk = 0, stride = 0, push = 0, dizzy = 0, asleep = 0 }) {
   g.save();
   g.translate(x, y);
   g.scale(scale, scale);
@@ -76,7 +76,8 @@ export function drawCapybara(g, { x, y, scale = 1, t, rot = 0, crouch = 0, joy =
 
   const bob = Math.sin(t * 5.2) * 2.2 * (1 - crouch);
   const drop = crouch * 22 + bob;
-  const leg = (lx, color, lean) => shape(g, color, () => {
+  // `stride` is the phase of the walk: the legs go in pairs, crossed, as in any animal with four.
+  const leg = (lx, color, lean, phase = 0) => { g.save(); if (walk) g.translate(Math.sin(stride + phase) * 17 * walk, -Math.max(0, Math.cos(stride + phase)) * 13 * walk); shape(g, color, () => {
     const top = -78 + drop;
     g.moveTo(lx - 15, top);
     g.lineTo(lx - 12 + lean, -31);
@@ -84,9 +85,9 @@ export function drawCapybara(g, { x, y, scale = 1, t, rot = 0, crouch = 0, joy =
     g.lineTo(lx + 17 + lean, -24);
     g.quadraticCurveTo(lx + 22 + lean, -28, lx + 14 + lean, -36);
     g.lineTo(lx + 15, top);
-  });
-  leg(-46, FUR.deep, -6);
-  leg(70, FUR.deep, 4);
+  }); g.restore(); };
+  leg(-46, FUR.deep, -6, Math.PI);
+  leg(70, FUR.deep, 4, 0);
 
   g.save();
   g.translate(0, drop);
@@ -113,7 +114,7 @@ export function drawCapybara(g, { x, y, scale = 1, t, rot = 0, crouch = 0, joy =
   // Head: a blunt block, which is what makes it a capybara.
   g.save();
   g.translate(84, -150);
-  g.rotate(-0.04 + crouch * 0.16 + Math.sin(t * 2.6) * 0.012);
+  g.rotate(-0.04 + crouch * 0.16 + push * 0.34 + asleep * 0.42 + dizzy * (0.12 + Math.sin(t * 3) * 0.08) + Math.sin(t * 2.6) * 0.012);
   shape(g, FUR.dark, () => g.arc(-31, -47, 14, 0, TAU));
   const head = () => {
     g.moveTo(-46, 16);
@@ -146,7 +147,23 @@ export function drawCapybara(g, { x, y, scale = 1, t, rot = 0, crouch = 0, joy =
   g.stroke();
 
   // Eye: half closed most of the time. Nothing bothers a capybara.
-  if (joy > 0.5) {
+  if (dizzy > 0.5) {
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(18, -37); g.lineTo(34, -21);
+    g.moveTo(34, -37); g.lineTo(18, -21);
+    g.stroke();
+  } else if (push > 0.5) {
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(17, -36); g.lineTo(31, -29); g.lineTo(17, -22);
+    g.stroke();
+  } else if (asleep > 0.5) {
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(26, -32, 8, Math.PI * 0.08, Math.PI * 0.92);
+    g.stroke();
+  } else if (joy > 0.5) {
     g.lineWidth = 5;
     g.beginPath();
     g.arc(26, -28, 8, Math.PI * 1.08, Math.PI * 1.92);
@@ -190,8 +207,8 @@ export function drawCapybara(g, { x, y, scale = 1, t, rot = 0, crouch = 0, joy =
   if (withBird) bird(g, -42, -176, t);
   g.restore();
 
-  leg(-68, FUR.dark, -8);
-  leg(48, FUR.dark, 6);
+  leg(-68, FUR.dark, -8, 0);
+  leg(48, FUR.dark, 6, Math.PI);
   g.restore();
 }
 

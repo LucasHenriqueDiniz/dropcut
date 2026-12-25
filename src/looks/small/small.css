@@ -1,0 +1,28 @@
+/* The small window of the right-click menu, 480 by 180, in the colours of the bench. */
+.corner { --ink: #2a1a3e; position: relative; width: 480px; height: 180px; overflow: hidden; background: #1d1440; color: #fbf4e6; font: 650 15px/1.3 Figtree, 'Segoe UI', sans-serif; -webkit-app-region: drag; }
+.corner canvas { position: absolute; inset: 0; width: 480px; height: 180px; }
+.corner section { position: absolute; z-index: 5; left: 20px; top: 20px; pointer-events: none; }
+.corner h1 { font: 850 43px/0.95 Anybody, 'Arial Black', sans-serif; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.corner p { margin-top: 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.corner button { border: 0; padding: 0; }
+.corner .grab { position: absolute; z-index: 5; left: 14px; top: 18px; width: 156px; height: 92px; border-radius: 16px; background: none; cursor: grab; rotate: -4deg; -webkit-app-region: no-drag; }
+.corner .grab:hover { background: none; }
+
+/* The words of the end come in after the video has landed. */
+.corner.said section { left: 186px; right: 12px; }
+.corner.done.said, .corner.fits.said { color: var(--ink); }
+.corner.said h1 { font-size: 32px; animation: come 0.35s 0.1s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.corner.said p { margin-top: 5px; animation: come 0.35s 0.16s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes come { from { translate: 0 12px; opacity: 0; } }
+.corner .paste { position: fixed; left: 20px; bottom: 38px; margin: 0; font-size: 16px; font-weight: 750; animation-delay: 0.05s !important; animation-duration: 0.1s !important; }
+.corner kbd { display: inline-block; margin: 0 4px 0 0; padding: 2px 9px 4px; border-radius: 8px; background: #fff; box-shadow: inset 0 -4px 0 #cfc6dd; color: var(--ink); font: 800 15px/1.25 Figtree, sans-serif; animation: press 0.8s 0.04s 2 both; }
+.corner kbd + kbd { animation-delay: 0.1s; }
+@keyframes press { 0%, 60%, 100% { translate: 0 0; box-shadow: inset 0 -4px 0 #cfc6dd; } 25%, 38% { translate: 0 3px; box-shadow: inset 0 -1px 0 #cfc6dd; background: #ffe48f; } }
+.corner.error.said section { left: 20px; }
+.corner.error p { max-width: 215px; white-space: normal; }
+
+.corner nav { position: absolute; z-index: 6; right: 8px; top: 8px; display: flex; gap: 6px; -webkit-app-region: no-drag; }
+.corner nav button { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 13px; background: rgb(18 13 27 / 0.42); color: #fbf4e6; }
+.corner nav button:hover { background: rgb(18 13 27 / 0.8); }
+.corner.done.said nav button, .corner.fits.said nav button { background: rgb(18 13 27 / 0.86); }
+.corner :focus-visible { outline: 3px solid #ffc928; outline-offset: 2px; }

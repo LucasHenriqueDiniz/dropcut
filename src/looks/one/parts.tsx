@@ -1,7 +1,7 @@
 import type { CSSProperties, PropsWithChildren, ReactNode } from 'react';
 import { ArrowLeft, Minus, Settings, Square, Weight, X } from 'lucide-react';
 import { media, useStudio, type Screen } from '../studio';
-import { Worker } from '../Worker';
+import { Worker } from '../Operator';
 
 const css = (values: Record<string, string | number>) => values as CSSProperties;
 
