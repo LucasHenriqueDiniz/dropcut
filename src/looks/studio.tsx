@@ -151,7 +151,7 @@ export function Player({ className }: { className?: string }) {
   }, []);
   return (
     <video
-      ref={video} className={className} src={source} poster={media(VIDEO.thumb)} muted playsInline preload="auto"
+      ref={video} className={className} src={source} poster={media(VIDEO.thumb)} onError={() => setSource(media('clip.mp4'))} muted playsInline preload="auto"
       onLoadedData={(event) => { event.currentTarget.currentTime = time || start; }}
       onTimeUpdate={(event) => {
         const at = event.currentTarget;
