@@ -251,6 +251,12 @@ export const ptBR: TranslationSchema = {
     gotIt: 'Entendi',
   },
   releaseNotes: {
+    v0_2_0_shortClips: 'Trechos curtos voltam a exportar em qualquer PC. Sem placa NVIDIA, eles saíam vazios.',
+    v0_2_0_fullPicture: '1080p agora é 1080p de verdade, e vídeos em pé, girados ou em HDR saem certos.',
+    v0_2_0_safeFiles: 'Exportação cancelada ou que falhou não deixa arquivo quebrado e nunca mexe no original.',
+    v0_2_0_cancel: 'Dá para cancelar a exportação, e fechar a janela para tudo mesmo.',
+    v0_2_0_contextMenu: 'O menu do botão direito continua desligado se você desligar, e some junto com o programa.',
+    v0_2_0_discord20: 'Novo tamanho de 20 MB, o limite atual do Discord sem Nitro. O de 10 MB continua lá.',
     v0_1_3_exactSize: 'Os arquivos exportados passam a bater no tamanho escolhido — vídeos longos estouravam o alvo com folga.',
     v0_1_3_autoQuality: 'Resolução e taxa de quadros são escolhidas automaticamente a partir do tamanho, preferindo movimento fluido a um quadro grande e borrado.',
     v0_1_3_audio: 'O áudio sobrevive em orçamentos apertados em vez de ser descartado, virando mono quando a taxa fica baixa.',
