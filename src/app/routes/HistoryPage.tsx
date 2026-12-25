@@ -116,7 +116,7 @@ export function HistoryPage() {
           </div>
 
           {error && (
-            <div className="mb-4 rounded-lg border border-red-300/20 bg-red-500/10 p-3 text-xs text-red-100">{error}</div>
+            <div role="alert" className="mb-4 rounded-lg border border-red-300/20 bg-red-500/10 p-3 text-xs text-red-100">{error}</div>
           )}
 
           {loading ? (

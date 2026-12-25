@@ -33,6 +33,9 @@ export function LocaleProvider({ children }: PropsWithChildren) {
   }, []);
 
   useEffect(() => {
+    // Screen readers pick the voice from here.
+    document.documentElement.lang = locale;
+
     try {
       window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
     } catch (error) {

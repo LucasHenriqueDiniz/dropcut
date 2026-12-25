@@ -1,7 +1,10 @@
-import { useEffect, type PropsWithChildren } from 'react';
+import { useEffect, useRef, type PropsWithChildren } from 'react';
+import { useDialogFocus } from '../../lib/useDialogFocus';
 
 type Props = {
   open: boolean;
+  /** The name of the dialog for screen readers, usually its title. */
+  label: string;
   onClose?: () => void;
   /** Extra classes for the panel, mostly to override the default max width. */
   className?: string;
@@ -12,7 +15,10 @@ type Props = {
  * `onClose` the modal cannot be dismissed by Escape or by clicking outside,
  * which is what the onboarding flow wants.
  */
-export function Modal({ open, onClose, className = 'max-w-md', children }: PropsWithChildren<Props>) {
+export function Modal({ open, label, onClose, className = 'max-w-md', children }: PropsWithChildren<Props>) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(panelRef, open);
+
   useEffect(() => {
     if (!open || !onClose) return;
 
@@ -34,9 +40,12 @@ export function Modal({ open, onClose, className = 'max-w-md', children }: Props
         aria-hidden
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        className={`relative w-full ${className} rounded-2xl border border-white/10 bg-[#0a0d12] p-6 shadow-2xl`}
+        aria-label={label}
+        className={`relative w-full ${className} rounded-2xl border border-white/10 bg-[#0a0d12] p-6 shadow-2xl outline-none`}
       >
         {children}
       </div>

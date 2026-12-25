@@ -16,7 +16,7 @@ export function WhatsNewModal({ open, notes, onClose }: Props) {
   if (notes.length === 0) return null;
 
   return (
-    <Modal open={open} onClose={onClose} className="max-w-lg">
+    <Modal open={open} label={t('whatsNew.title', { version: notes[0].version })} onClose={onClose} className="max-w-lg">
       <div className="mb-4 flex items-center gap-3">
         <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#4fc3a1]/12 text-[#4fc3a1]">
           <Sparkles size={22} />

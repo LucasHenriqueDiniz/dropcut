@@ -3,6 +3,7 @@ import { CheckCircle2, Clapperboard, FolderOpen, Loader2, Square, TriangleAlert,
 import { errorText, isRunning, type ExportProgress } from '../../lib/exportProgress';
 import { formatBytes } from '../../lib/format';
 import { useTranslation } from '../../lib/locale';
+import { useDialogFocus } from '../../lib/useDialogFocus';
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 35;
 
@@ -47,13 +48,18 @@ export function ProgressDialog({ open, progress, inputSizeBytes, onCancel, onClo
   const t = useTranslation();
   const panelRef = useRef<HTMLDivElement>(null);
   const running = isRunning(progress.state);
+  useDialogFocus(panelRef, open);
+
+  // The cancel button that had the focus is gone when the export ends. Only then:
+  // the editor behind it redraws all the time while its video plays.
+  useEffect(() => {
+    if (open && !running) panelRef.current?.focus();
+  }, [open, running]);
 
   // While it runs, the only way out is the cancel button. Closing on a stray
   // click used to hide the export without stopping it.
   useEffect(() => {
-    if (!open) return;
-    panelRef.current?.focus();
-    if (running) return;
+    if (!open || running) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };

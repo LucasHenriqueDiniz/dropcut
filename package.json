@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "test": "node --test tests/*.test.ts",
+    "test:keyboard": "node --test tests/browser/*.test.ts",
     "preview": "vite preview",
     "tauri": "tauri"
   },
@@ -17,6 +18,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
     "autoprefixer": "^10.5.0",
+    "playwright-core": "^1.66.1",
     "postcss": "^8.5.14",
     "tailwindcss": "^3.4.17",
     "typescript": "~6.0.2",

@@ -65,7 +65,7 @@ export function PresetsPage() {
             <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-white/30">{t('presets.existing')}</p>
             <div className="flex flex-col gap-1.5">
               {presets.map((preset) => (
-                <button key={preset.id} type="button" onClick={() => setActiveId(preset.id)} className={`rounded-lg border p-3 text-left transition ${activeId === preset.id ? 'border-[#4fc3a1] bg-[#4fc3a1]/10' : 'border-white/[0.09] bg-white/[0.04] hover:bg-white/[0.07]'}`}>
+                <button key={preset.id} type="button" aria-pressed={activeId === preset.id} onClick={() => setActiveId(preset.id)} className={`rounded-lg border p-3 text-left transition ${activeId === preset.id ? 'border-[#4fc3a1] bg-[#4fc3a1]/10' : 'border-white/[0.09] bg-white/[0.04] hover:bg-white/[0.07]'}`}>
                   <p className="text-xs font-medium text-white">{preset.label}</p>
                   <p className="mt-0.5 text-[10px] text-white/40">{preset.description}</p>
                   {preset.visible && <span className="mt-1.5 inline-flex rounded-full bg-[#4fc3a1]/15 px-2 py-0.5 text-[10px] text-[#4fc3a1]">{t('presets.visible')}</span>}
@@ -88,7 +88,7 @@ export function PresetsPage() {
               <h1 className="mt-1 text-lg font-medium text-white">{selected ? t('presets.editPreset') : t('presets.createPreset')}</h1>
             </div>
             {selected && selected.id.startsWith('custom-') && (
-              <button type="button" onClick={() => { deletePreset(selected.id); startNew(); }} className="rounded-lg p-2 text-white/35 transition hover:bg-red-500/10 hover:text-red-300"><Trash2 size={16} /></button>
+              <button type="button" onClick={() => { deletePreset(selected.id); startNew(); }} aria-label={t('presets.deletePreset')} title={t('presets.deletePreset')} className="rounded-lg p-2 text-white/35 transition hover:bg-red-500/10 hover:text-red-300"><Trash2 size={16} /></button>
             )}
           </div>
 
@@ -113,7 +113,7 @@ export function PresetsPage() {
                   <b className="font-medium text-[#4fc3a1]">MB</b>
                 </span>
               </span>
-              <Slider min={1} max={500} step={1} value={Math.min(draft.targetMiB, 500)} onChange={(event) => setTarget(Number(event.target.value))} />
+              <Slider aria-label={t('presets.targetSize')} min={1} max={500} step={1} value={Math.min(draft.targetMiB, 500)} onChange={(event) => setTarget(Number(event.target.value))} />
             </label>
           </div>
 
@@ -128,7 +128,7 @@ export function PresetsPage() {
           </div>
 
           <div className="my-5 h-px bg-white/[0.07]" />
-          <div className="mb-5 flex items-center justify-between gap-3"><div><p className="text-xs text-white">{t('presets.showInEditor')}</p><p className="text-[10px] text-white/35">{t('presets.showInEditorSubtitle')}</p></div><Toggle checked={draft.visible} onChange={(visible) => updateDraft({ visible })} /></div>
+          <div className="mb-5 flex items-center justify-between gap-3"><div><p className="text-xs text-white">{t('presets.showInEditor')}</p><p className="text-[10px] text-white/35">{t('presets.showInEditorSubtitle')}</p></div><Toggle label={t('presets.showInEditor')} checked={draft.visible} onChange={(visible) => updateDraft({ visible })} /></div>
           <Button onClick={handleSave} className="flex w-full items-center justify-center gap-2 bg-[#1d9e75] text-xs hover:bg-[#188866]"><Save size={15} /> {selected ? t('presets.savePreset') : t('presets.createPreset')}</Button>
         </main>
       </div>

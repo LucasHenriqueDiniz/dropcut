@@ -50,7 +50,7 @@ export function TopBar() {
         <button
           type="button"
           aria-label={t('topBar.minimize')}
-          className="grid h-full w-12 place-items-center text-slate-400 transition hover:bg-white/10 hover:text-white"
+          className="grid h-full w-12 place-items-center focus-visible:[outline-offset:-2px] text-slate-400 transition hover:bg-white/10 hover:text-white"
           onClick={() => appWindow.minimize()}
         >
           <Minus size={15} />
@@ -58,7 +58,7 @@ export function TopBar() {
         <button
           type="button"
           aria-label={t('topBar.maximize')}
-          className="grid h-full w-12 place-items-center text-slate-400 transition hover:bg-white/10 hover:text-white"
+          className="grid h-full w-12 place-items-center focus-visible:[outline-offset:-2px] text-slate-400 transition hover:bg-white/10 hover:text-white"
           onClick={() => appWindow.toggleMaximize()}
         >
           <Square size={13} />
@@ -66,7 +66,7 @@ export function TopBar() {
         <button
           type="button"
           aria-label={t('topBar.close')}
-          className="grid h-full w-12 place-items-center text-slate-400 transition hover:bg-red-500 hover:text-white"
+          className="grid h-full w-12 place-items-center focus-visible:[outline-offset:-2px] text-slate-400 transition hover:bg-red-500 hover:text-white"
           onClick={() => appWindow.close()}
         >
           <X size={16} />
