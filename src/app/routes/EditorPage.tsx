@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, useRef } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import Aurora from '../../components/backgrounds/Aurora';
 import { VideoDropzone } from '../../components/video/VideoDropzone';
 import { VideoPreview } from '../../components/video/VideoPreview';
 import { TimelineTrimControl } from '../../components/video/TimelineTrimControl';
@@ -483,10 +482,9 @@ export function EditorPage() {
 
         <div className="flex min-h-0 flex-1">
           <section className="relative flex min-w-0 flex-1 items-center justify-center overflow-hidden bg-[#080b10] p-4">
-            <div className="pointer-events-none absolute inset-0 opacity-75">
-              <Aurora colorStops={["#06111d", "#1d9e75", "#7c3aed"]} blend={0.34} amplitude={0.9} speed={0.16} />
-            </div>
-            <div className="absolute inset-0 bg-[#080b10]/38" />
+            {/* Still on purpose. An animated one kept the graphics card busy all the
+                time, even with the window minimized behind a game. */}
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(90%_60%_at_25%_0%,rgba(29,158,117,0.30),transparent_70%),radial-gradient(70%_80%_at_100%_0%,rgba(124,58,237,0.28),transparent_70%)]" />
             {!metadata ? (
               <div className="relative z-10 w-full max-w-[430px]">
                 <VideoDropzone onSelect={handleSelectVideo} />
