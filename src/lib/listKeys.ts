@@ -16,14 +16,20 @@ export function optionAfterKey(key: string, active: number, count: number): numb
 
 /**
  * The next option that starts with what was typed, going around the list.
- * One letter goes on to the next match; more letters may stay where they are.
+ * One letter goes on to the next match, and so does the same letter again;
+ * more letters may stay where they are.
  */
 export function optionStartingWith(labels: string[], typed: string, active: number): number | null {
   const wanted = typed.toLocaleLowerCase();
-  const from = typed.length === 1 ? active + 1 : active;
-  for (let step = 0; step < labels.length; step += 1) {
-    const index = (from + step) % labels.length;
-    if (labels[index].toLocaleLowerCase().startsWith(wanted)) return index;
-  }
-  return null;
+  const find = (start: string, from: number) => {
+    for (let step = 0; step < labels.length; step += 1) {
+      const index = (from + step) % labels.length;
+      if (labels[index].toLocaleLowerCase().startsWith(start)) return index;
+    }
+    return null;
+  };
+
+  const whole = find(wanted, wanted.length === 1 ? active + 1 : active);
+  const isOneLetter = [...wanted].every((letter) => letter === wanted[0]);
+  return whole ?? (isOneLetter ? find(wanted[0], active + 1) : null);
 }

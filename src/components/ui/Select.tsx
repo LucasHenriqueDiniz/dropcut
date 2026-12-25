@@ -113,7 +113,7 @@ export function Select<T extends string | number>({ label, value, options, onCha
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        aria-activedescendant={open ? `${listId}-${active}` : undefined}
+        aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
         className="flex w-full items-center justify-between gap-3 rounded-md border border-white/10 bg-white/[0.05] px-2.5 py-2 text-left text-[11px] text-white outline-none transition hover:bg-white/[0.08] focus:border-[#4fc3a1]"
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={handleKeyDown}
