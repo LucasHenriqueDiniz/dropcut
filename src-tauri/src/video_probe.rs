@@ -387,7 +387,7 @@ mod tests {
             ("yuv420p", "yuv420p10le"),
             ("60/1", "120/1"),
             ("60/1", "0/0"),
-            ("1080", "4320"),
+            ("1080", "4400"),
         ] {
             assert!(!check(MP4, &usual.replace(from, to), None), "{to}");
         }
