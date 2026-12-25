@@ -191,6 +191,8 @@ export const en = {
     exportFailed: 'Export failed',
     exportCancelled: 'Export cancelled',
     videoReady: 'Your video is ready.',
+    untouchedTitle: 'It already fits',
+    untouched: 'The video was already under {target}. It came out the same, with no loss.',
     compressedReady: 'Your compressed video is ready.',
     preparingExport: 'Preparing export',
     preparingExportEllipsis: 'Preparing export…',
@@ -272,6 +274,9 @@ export const en = {
     gotIt: 'Got it',
   },
   releaseNotes: {
+    v0_2_3_untouched: 'A video that already fits the size you picked comes out the same as the original, at once, with no loss.',
+    v0_2_3_quiet: 'The animated background is gone: DropCut uses much less of your PC while it waits.',
+    v0_2_3_installer: 'The installer is about half the size.',
     v0_2_2_shortClips: 'Short clips export again on every PC. Without an NVIDIA card they came out empty.',
     v0_2_2_fullPicture: '1080p is really 1080p now, and vertical, HDR and rotated videos come out right.',
     v0_2_2_safeFiles: 'A cancelled or failed export leaves no broken file behind and never touches the original.',

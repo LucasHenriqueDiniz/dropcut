@@ -73,9 +73,11 @@ export function ProgressWindow() {
         ? t('progress.exportFailed')
         : state === 'cancelled'
           ? t('progress.exportCancelled')
-          : result
-            ? `${formatBytes(item.inputBytes)} → ${formatBytes(result.outputBytes)}`
-            : t('progress.exportComplete');
+          : result?.untouched
+            ? t('progress.untouchedTitle')
+            : result
+              ? `${formatBytes(item.inputBytes)} → ${formatBytes(result.outputBytes)}`
+              : t('progress.exportComplete');
 
   const problemText = problem
     ? problem.progress.error
@@ -84,14 +86,15 @@ export function ProgressWindow() {
         ? t('progress.overTarget', { size: formatBytes(problem.progress.result.outputBytes), target: formatBytes(problem.progress.result.targetBytes) })
         : ''
     : '';
+  const untouched = !isMany && result?.untouched ? `${t('progress.untouched', { target: formatBytes(result.targetBytes) })} ` : '';
   const detail = problem
     ? isMany ? `${problem.name}: ${problemText}` : problemText
     : isFinished
       ? copied > 1
         ? t('progress.copiedMany', { count: copied })
         : copied === 1
-          ? t('progress.copied')
-          : isCancelled ? t('progress.cancelledDetail') : t('progress.compressedReady')
+          ? `${untouched}${t('progress.copied')}`
+          : untouched || (isCancelled ? t('progress.cancelledDetail') : t('progress.compressedReady'))
       : error
         ? errorText(t, error)
         : state === 'queued' && items.every((one) => !isDone(one))

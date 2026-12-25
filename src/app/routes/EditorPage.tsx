@@ -409,13 +409,20 @@ export function EditorPage() {
   }, []);
 
   /**
-   * Re-encoding a file that already fits only makes it bigger, so ask first.
-   * Going ahead is still legitimate when trimming or changing aspect ratio.
+   * A whole video that already fits goes out as it is, with nothing to ask.
+   * Any other file that fits has to be encoded, which can make it bigger, so ask
+   * first: it is still legitimate when trimming or changing the aspect ratio.
    */
   const handleExport = async (target: number) => {
     if (!metadata || !selectedPreset) return;
 
+    const keepAudio = settings?.keep_audio_default ?? true;
     if (metadata.size_bytes != null && metadata.size_bytes <= target * 1024 * 1024) {
+      const isWhole = start <= 0 && end >= metadata.duration_seconds;
+      if (metadata.plays_everywhere && isWhole && format === 'original' && (keepAudio || !metadata.has_audio)) {
+        void runExport(target);
+        return;
+      }
       setExportPrompt({ kind: 'alreadyFits', target });
       return;
     }
@@ -423,7 +430,6 @@ export function EditorPage() {
     // A long clip can be arithmetically impossible to fit, and a tight budget
     // can cost the audio track. Either way, say so before spending minutes.
     try {
-      const keepAudio = settings?.keep_audio_default ?? true;
       const plan = await estimateExport(target, end - start, keepAudio, metadata, format);
 
       if (!plan.fits) {

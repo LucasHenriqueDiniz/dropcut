@@ -9,6 +9,8 @@ export type ExportResult = {
   targetBytes: number;
   /** Whether it is on the clipboard, ready for Ctrl+V. */
   copied: boolean;
+  /** The video already fitted, so nothing was compressed. */
+  untouched: boolean;
 };
 
 /** What every command rejects with. The code is translated; the message is not. */
