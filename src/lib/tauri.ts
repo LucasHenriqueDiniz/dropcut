@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { ExportProgress } from './exportProgress';
 import type { VideoMetadata, EncodeRequest } from './video';
 import type { ClipPreset, OutputFormat } from './presets';
 
@@ -18,13 +19,18 @@ export const probeVideo = (inputPath: string) =>
   invoke<VideoMetadata>('probe_video', { inputPath });
 
 export const startEncode = (request: EncodeRequest) =>
-  invoke<string>('start_encode', { request });
+  invoke<void>('start_encode', { request });
+
+export const cancelExport = () => invoke<boolean>('cancel_export');
+
+export const suggestOutputPath = (inputPath: string, targetMib: number) =>
+  invoke<string>('suggest_output_path', { inputPath, targetMib });
 
 export const generateVideoThumbnails = (inputPath: string, durationSeconds: number, thumbnailCount?: number) =>
   invoke<string[]>('generate_video_thumbnails', { inputPath, durationSeconds, thumbnailCount });
 
-export const listenToEncodeProgress = (callback: (event: { status: string, progress: number, stage: string }) => void) => 
-  listen<{ status: string, progress: number, stage: string }>('encode-progress', (event) => {
+export const listenToExportProgress = (callback: (progress: ExportProgress) => void) =>
+  listen<ExportProgress>('encode-progress', (event) => {
     callback(event.payload);
   });
 
@@ -60,13 +66,7 @@ export const estimateExport = (
   });
 
 export const startBackgroundCompress = () =>
-  invoke<boolean>('start_background_compress');
-
-export const cancelBackgroundCompress = () =>
-  invoke<boolean>('cancel_background_compress');
-
-export const getFfmpegStatus = () => 
-  invoke<any>('get_ffmpeg_status');
+  invoke<void>('start_background_compress');
 
 export type AppSettings = {
   default_output: string;

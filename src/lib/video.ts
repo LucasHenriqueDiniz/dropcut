@@ -14,13 +14,11 @@ export type VideoMetadata = {
   is_hdr: boolean;
 };
 
-export type ProgressStatus = string;
-
 /// Everything the backend needs. Quality settings are absent on purpose: they
 /// are derived from `target`, because any fixed value competes with it.
 export type EncodeRequest = {
   inputPath: string;
-  outputPath?: string;
+  outputPath: string;
   target: number;
   startSeconds: number;
   endSeconds: number;

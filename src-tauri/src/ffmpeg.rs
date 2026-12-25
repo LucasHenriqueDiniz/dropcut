@@ -65,6 +65,7 @@ pub fn resolve_ffprobe_path() -> Option<PathBuf> {
     resolve_binary("ffprobe.exe")
 }
 
+#[cfg(test)]
 pub fn detect_available_encoders() -> Vec<String> {
     let Some(ffmpeg) = resolve_ffmpeg_path() else {
         return vec![];

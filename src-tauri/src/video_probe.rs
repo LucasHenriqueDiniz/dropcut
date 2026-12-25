@@ -159,9 +159,7 @@ pub async fn probe_video(input_path: &str) -> Result<VideoMetadata> {
         .as_deref()
         .is_some_and(|value| ACCEPTED_VIDEO_EXTENSIONS.contains(&value))
     {
-        return Err(DropCutError::Message(
-            "Unsupported file. Drop a video (MP4, MOV, MKV, WEBM, AVI).".to_string(),
-        ));
+        return Err(DropCutError::UnsupportedFile);
     }
 
     let ffprobe = resolve_ffprobe_path().ok_or(DropCutError::FfprobeNotFound)?;
@@ -192,11 +190,7 @@ pub async fn probe_video(input_path: &str) -> Result<VideoMetadata> {
         .streams
         .iter()
         .find(|s| s.is("video") && s.disposition.attached_pic == 0)
-        .ok_or_else(|| {
-            DropCutError::Message(
-                "Unsupported file. The selected file does not contain a video stream.".to_string(),
-            )
-        })?;
+        .ok_or(DropCutError::NoVideoStream)?;
     let audio_stream = parsed.streams.iter().find(|s| s.is("audio"));
 
     let known_duration = parsed
@@ -298,9 +292,7 @@ async fn measure_duration(ffprobe: &Path, input_path: &str, video_index: u32) ->
         .filter_map(|line| line.trim_end_matches(',').trim().parse::<f64>().ok())
         .fold(0.0, f64::max);
     if last <= 0.0 {
-        return Err(DropCutError::Message(
-            "Could not find out how long this video is.".to_string(),
-        ));
+        return Err(DropCutError::UnknownDuration);
     }
     Ok(last)
 }
