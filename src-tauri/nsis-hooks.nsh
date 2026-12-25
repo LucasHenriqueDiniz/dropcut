@@ -46,7 +46,11 @@ Function un.RemoveContextMenu
 FunctionEnd
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  Call un.RemoveContextMenu
+  ; An update runs this too, to take the old version away. The menu would then
+  ; be missing until the next time the app is opened.
+  ${If} $UpdateMode <> 1
+    Call un.RemoveContextMenu
+  ${EndIf}
 
   ; Only the thumbnail cache is cleaned here. Presets, settings and history live
   ; in $APPDATA\com.dropcut.desktop and are deleted by Tauri's own uninstall
