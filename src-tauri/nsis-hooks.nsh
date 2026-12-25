@@ -82,4 +82,20 @@ FunctionEnd
   RMDir /r "$TEMP\dropcut-thumbnails"
   ; The empty file that makes exports from the right-click menu take turns.
   Delete "$TEMP\dropcut-export.lock"
+
+  ; Tauri has just deleted the application data, if that was asked for. A window
+  ; that was open a moment ago may still hold its files then, and they would
+  ; stay behind without a word: up to ten more seconds for them to let go.
+  ${If} $DeleteAppDataCheckboxState = 1
+  ${AndIf} $UpdateMode <> 1
+    Push $R9
+    ${For} $R9 1 20
+      ${IfNot} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}\*.*"
+        ${ExitFor}
+      ${EndIf}
+      Sleep 500
+      RMDir /r "$LOCALAPPDATA\${BUNDLEID}"
+    ${Next}
+    Pop $R9
+  ${EndIf}
 !macroend
