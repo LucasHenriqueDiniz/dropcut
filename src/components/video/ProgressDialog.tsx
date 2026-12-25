@@ -140,6 +140,12 @@ export function ProgressDialog({ open, progress, inputSizeBytes, onCancel, onClo
                 </p>
               )}
 
+              {result?.untouched && (
+                <p className="mb-4 rounded-xl border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-sm leading-relaxed text-emerald-100">
+                  {t('progress.untouched', { target: formatBytes(result.targetBytes) })}
+                </p>
+              )}
+
               {hasSizeSummary && (
                 <div className="mb-4 grid gap-2 sm:grid-cols-2">
                   <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2">

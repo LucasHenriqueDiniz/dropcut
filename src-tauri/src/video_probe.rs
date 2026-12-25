@@ -29,6 +29,9 @@ pub struct VideoMetadata {
     pub video_index: u32,
     pub audio_index: Option<u32>,
     pub is_hdr: bool,
+    /// The file is already what an export would make, so when it is small enough
+    /// it can go out with no loss at all.
+    pub plays_everywhere: bool,
 }
 
 #[derive(Deserialize)]
@@ -50,6 +53,7 @@ struct ProbeStream {
     r_frame_rate: Option<String>,
     duration: Option<String>,
     color_transfer: Option<String>,
+    pix_fmt: Option<String>,
     #[serde(default)]
     disposition: ProbeDisposition,
     #[serde(default)]
@@ -117,6 +121,24 @@ impl ProbeStream {
     }
 }
 
+/// H.264 in the usual colours, with AAC sound or none. Discord shows it inside the
+/// chat on every device, which is not true for HEVC, AV1 or 10-bit H.264.
+fn plays_everywhere(
+    format: &ProbeFormat,
+    video: &ProbeStream,
+    audio: Option<&ProbeStream>,
+) -> bool {
+    let known_file = format
+        .format_name
+        .as_deref()
+        .is_some_and(|name| name.contains("mp4") || name.contains("matroska"));
+    known_file
+        && video.codec_name.as_deref() == Some("h264")
+        && matches!(video.pix_fmt.as_deref(), Some("yuv420p" | "yuvj420p"))
+        && !video.is_hdr()
+        && audio.map_or(true, |stream| stream.codec_name.as_deref() == Some("aac"))
+}
+
 /// `None` when either side is not a positive number, so "0/0" and "0:1" never
 /// turn into NaN or infinity.
 fn parse_fraction(value: &str, separator: char) -> Option<f64> {
@@ -139,6 +161,7 @@ fn parse_seconds(value: &str) -> Option<f64> {
 
 #[derive(Deserialize)]
 struct ProbeFormat {
+    format_name: Option<String>,
     duration: Option<String>,
     size: Option<String>,
 }
@@ -211,6 +234,7 @@ pub async fn probe_video(input_path: &str) -> Result<VideoMetadata> {
         Some(duration) => duration,
         None => measure_duration(&ffprobe, input_path, video_stream.index).await?,
     };
+    let plays_everywhere = plays_everywhere(&parsed.format, video_stream, audio_stream);
     let size_bytes = parsed
         .format
         .size
@@ -238,6 +262,7 @@ pub async fn probe_video(input_path: &str) -> Result<VideoMetadata> {
         video_index: video_stream.index,
         audio_index: audio_stream.map(|s| s.index),
         is_hdr: video_stream.is_hdr(),
+        plays_everywhere,
     })
 }
 
@@ -315,6 +340,54 @@ mod tests {
             .expect("the list exists");
         let interface: Vec<&str> = list.split('\'').skip(1).step_by(2).collect();
         assert_eq!(interface, ACCEPTED_VIDEO_EXTENSIONS);
+    }
+
+    #[test]
+    fn only_what_every_device_plays_can_go_out_as_it_is() {
+        let good = r#"{"codec_name":"h264","pix_fmt":"yuv420p"}"#;
+        let aac = r#"{"codec_name":"aac"}"#;
+        for (format, video, audio, expected) in [
+            ("mov,mp4,m4a,3gp,3g2,mj2", good, Some(aac), true),
+            ("matroska,webm", good, None, true),
+            ("avi", good, None, false),
+            (
+                "mov,mp4,m4a,3gp,3g2,mj2",
+                good,
+                Some(r#"{"codec_name":"pcm_s16le"}"#),
+                false,
+            ),
+            (
+                "mov,mp4,m4a,3gp,3g2,mj2",
+                r#"{"codec_name":"hevc","pix_fmt":"yuv420p"}"#,
+                None,
+                false,
+            ),
+            (
+                "mov,mp4,m4a,3gp,3g2,mj2",
+                r#"{"codec_name":"h264","pix_fmt":"yuv420p10le"}"#,
+                None,
+                false,
+            ),
+            (
+                "mov,mp4,m4a,3gp,3g2,mj2",
+                r#"{"codec_name":"h264","pix_fmt":"yuv420p","color_transfer":"arib-std-b67"}"#,
+                None,
+                false,
+            ),
+        ] {
+            let format = ProbeFormat {
+                format_name: Some(format.to_string()),
+                duration: None,
+                size: None,
+            };
+            let audio = audio.map(stream);
+            assert_eq!(
+                plays_everywhere(&format, &stream(video), audio.as_ref()),
+                expected,
+                "{video} {audio}",
+                audio = audio.is_some()
+            );
+        }
     }
 
     #[test]

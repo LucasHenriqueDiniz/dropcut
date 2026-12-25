@@ -184,6 +184,39 @@ fn video_filter(params: &EncodeParams) -> String {
     filters.join(",")
 }
 
+/// The same picture and sound, bit for bit, in a file that every device opens and
+/// that does not tell where it was filmed. See `build_encode_command`.
+pub fn build_copy_command(
+    input: &str,
+    output: &Path,
+    video_index: u32,
+    audio_index: Option<u32>,
+) -> Vec<String> {
+    let mut args: Vec<String> = ["-y", "-nostdin", "-nostats", "-progress", "pipe:1", "-i"]
+        .map(String::from)
+        .to_vec();
+    args.push(input.to_string());
+    for index in std::iter::once(video_index).chain(audio_index) {
+        args.push("-map".to_string());
+        args.push(format!("0:{index}"));
+    }
+    args.extend(
+        [
+            "-map_metadata",
+            "-1",
+            "-map_chapters",
+            "-1",
+            "-c",
+            "copy",
+            "-movflags",
+            "+faststart",
+        ]
+        .map(String::from),
+    );
+    args.push(output.to_string_lossy().to_string());
+    args
+}
+
 pub fn build_encode_command(params: &EncodeParams) -> Vec<String> {
     let mut args = vec![
         "-y".to_string(),

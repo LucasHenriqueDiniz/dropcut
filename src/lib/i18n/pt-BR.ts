@@ -180,6 +180,8 @@ export const ptBR: TranslationSchema = {
     exportFailed: 'Falha na exportação',
     exportCancelled: 'Exportação cancelada',
     videoReady: 'Seu vídeo está pronto.',
+    untouchedTitle: 'Já cabe',
+    untouched: 'O vídeo já cabia em {target}. Ele saiu igual, sem perder qualidade.',
     compressedReady: 'Seu vídeo comprimido está pronto.',
     preparingExport: 'Preparando exportação',
     preparingExportEllipsis: 'Preparando exportação…',
@@ -261,6 +263,9 @@ export const ptBR: TranslationSchema = {
     gotIt: 'Entendi',
   },
   releaseNotes: {
+    v0_2_3_untouched: 'Vídeo que já cabe no tamanho escolhido sai igual ao original, na hora, sem perder qualidade.',
+    v0_2_3_quiet: 'O fundo animado saiu: o DropCut parado gasta bem menos do PC.',
+    v0_2_3_installer: 'O instalador ficou quase com a metade do tamanho.',
     v0_2_2_shortClips: 'Trechos curtos voltam a exportar em qualquer PC. Sem placa NVIDIA, eles saíam vazios.',
     v0_2_2_fullPicture: '1080p agora é 1080p de verdade, e vídeos em pé, girados ou em HDR saem certos.',
     v0_2_2_safeFiles: 'Exportação cancelada ou que falhou não deixa arquivo quebrado e nunca mexe no original.',

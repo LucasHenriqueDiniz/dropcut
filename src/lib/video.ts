@@ -12,6 +12,8 @@ export type VideoMetadata = {
   video_index: number;
   audio_index: number | null;
   is_hdr: boolean;
+  /** Already what an export would make: small enough, it goes out with no loss. */
+  plays_everywhere: boolean;
 };
 
 /// Everything the backend needs. Quality settings are absent on purpose: they

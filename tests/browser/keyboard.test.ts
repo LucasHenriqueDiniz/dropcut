@@ -12,7 +12,7 @@ const CLIP = `data:video/webm;base64,${readFileSync(new URL('./clip.webm', impor
 const FRAME = 1 / 60;
 
 type Asked = { command: string; args: Record<string, unknown> };
-type Options = { locale?: string; intro?: 'done' | 'first'; sizeBytes?: number };
+type Options = { locale?: string; intro?: 'done' | 'first'; sizeBytes?: number; playsEverywhere?: boolean };
 
 let server: PreviewServer;
 let browser: Browser;
@@ -28,7 +28,7 @@ after(async () => {
 });
 
 /** Runs inside the page, before the app does. */
-function standIn({ clip, locale, intro, sizeBytes }: { clip: string } & Required<Options>) {
+function standIn({ clip, locale, intro, sizeBytes, playsEverywhere }: { clip: string } & Required<Options>) {
   const asked: Asked[] = [];
   const callbacks = new Map<number, (event: unknown) => void>();
   const listeners = new Map<string, number[]>();
@@ -58,7 +58,7 @@ function standIn({ clip, locale, intro, sizeBytes }: { clip: string } & Required
     suggest_output_path: () => 'C:\\Videos\\20mb_clip.mp4',
     probe_video: ({ inputPath }) => ({
       path: inputPath, file_name: 'clip.mp4', duration_seconds: 20, width: 1920, height: 1080, fps: 60, size_bytes: sizeBytes,
-      has_audio: true, video_codec: 'h264', audio_codec: 'aac', video_index: 0, audio_index: 1, is_hdr: false,
+      has_audio: true, video_codec: 'h264', audio_codec: 'aac', video_index: 0, audio_index: 1, is_hdr: false, plays_everywhere: playsEverywhere,
     }),
     estimate_export: () => ({ fits: true, videoKbps: 9000, audioKbps: 128, height: 1080, fps: 60, smallestBytes: 1, audioNeedsMib: 1 }),
   };
@@ -85,13 +85,13 @@ function standIn({ clip, locale, intro, sizeBytes }: { clip: string } & Required
   if (intro === 'done') localStorage.setItem('dropcut.onboarding.v1', 'done');
 }
 
-async function open(path = '/', { locale = 'en', intro = 'done', sizeBytes = 400 * 1024 * 1024 }: Options = {}) {
+async function open(path = '/', { locale = 'en', intro = 'done', sizeBytes = 400 * 1024 * 1024, playsEverywhere = false }: Options = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   page.setDefaultTimeout(8000);
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(String(error)));
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
-  await page.addInitScript(standIn, { clip: CLIP, locale, intro, sizeBytes });
+  await page.addInitScript(standIn, { clip: CLIP, locale, intro, sizeBytes, playsEverywhere });
   await page.goto(new URL(path, server.resolvedUrls!.local[0]).href);
   await page.locator('#boot-splash').waitFor({ state: 'detached' });
   return { page, problems };
@@ -237,6 +237,27 @@ test('a question before the export can be answered or left with the keyboard', a
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   assert.match(await focused(page), /^button "Export/);
   assert.equal((await askedFor(page, 'start_encode')).length, 0);
+  await page.close();
+});
+
+test('a whole video that already fits goes out without a question', async () => {
+  const { page, problems } = await open('/', { sizeBytes: 5 * 1024 * 1024, playsEverywhere: true });
+  await openClip(page);
+  await tabTo(page, 'button', /^Export\s*20 MB$/);
+  await press(page, 'Enter');
+  await page.waitForFunction(() => (window as unknown as { asked: Asked[] }).asked.some((item) => item.command === 'start_encode'));
+  const megabytes = 1024 * 1024;
+  await progress(page, 'done', { progress: 100, result: { outputPath: 'C:\\Videos\\out.mp4', outputBytes: 5 * megabytes, targetBytes: 20 * megabytes, untouched: true } });
+  await page.getByText('The video was already under 20.00 MB. It came out the same, with no loss.').waitFor();
+  await press(page, 'Escape');
+
+  // A cut is another file, and it has to be encoded.
+  await tabTo(page, 'slider', 'Start of the clip');
+  await press(page, 'Shift+ArrowRight');
+  await tabTo(page, 'button', /^Export\s*20 MB$/);
+  await press(page, 'Enter');
+  await page.getByRole('dialog', { name: 'This video is already small enough' }).waitFor();
+  assert.deepEqual(problems, []);
   await page.close();
 });
 

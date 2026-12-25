@@ -8,6 +8,8 @@ import { useTranslation } from '../lib/locale';
 
 /** Long enough to see that it worked. Anything worth reading stays open. */
 const CLOSE_AFTER_MS = 1500;
+/** Nothing was compressed, which takes a sentence to say. */
+const CLOSE_UNTOUCHED_AFTER_MS = 5000;
 
 export function ProgressWindow() {
   const [progress, setProgress] = useState<ExportProgress>(STARTING);
@@ -24,7 +26,7 @@ export function ProgressWindow() {
 
       const fits = next.result === null || next.result.outputBytes <= next.result.targetBytes;
       if ((next.state === 'done' && fits) || next.state === 'cancelled') {
-        closeTimer = window.setTimeout(() => void getCurrentWindow().close(), CLOSE_AFTER_MS);
+        closeTimer = window.setTimeout(() => void getCurrentWindow().close(), next.result?.untouched ? CLOSE_UNTOUCHED_AFTER_MS : CLOSE_AFTER_MS);
       }
     });
 
@@ -58,14 +60,16 @@ export function ProgressWindow() {
     : isCancelled
       ? t('progress.exportCancelled')
       : isDone
-        ? t('progress.exportComplete')
+        ? t(result?.untouched ? 'progress.untouchedTitle' : 'progress.exportComplete')
         : rounded > 0
           ? t('progress.compressingVideo')
           : t('progress.preparingExport');
   const detail = isOverTarget
     ? t('progress.overTarget', { size: formatBytes(result.outputBytes), target: formatBytes(result.targetBytes) })
     : isDone
-      ? t('progress.compressedReady')
+      ? result?.untouched
+        ? t('progress.untouched', { target: formatBytes(result.targetBytes) })
+        : t('progress.compressedReady')
       : isCancelled
         ? t('progress.cancelledDetail')
         : progress.error
