@@ -23,7 +23,7 @@ export function when(value: string, locale: Locale): string | null {
   const day = (moment: Date) => new Date(moment.getFullYear(), moment.getMonth(), moment.getDate()).getTime();
   const days = Math.round((day(date) - day(new Date())) / 86_400_000);
   if (days > -2) return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(Math.min(days, 0), 'day');
-  return new Intl.DateTimeFormat(locale, days > -7 ? { weekday: 'long' } : { day: 'numeric', month: 'short' }).format(date);
+  return new Intl.DateTimeFormat(locale, days > -7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }).format(date);
 }
 
 export function CopyButton({ item, copied, onCopy }: { item: HistoryEntry; copied: { path: string; ok: boolean } | null; onCopy: (path: string) => void }) {
@@ -61,7 +61,7 @@ function Latest() {
           {items.slice(0, 7).map((item) => (
             <li key={item.id}>
               {pictures[item.id] ? <img src={pictures[item.id]} alt="" draggable={false} /> : <i />}
-              <p><b title={item.outputPath}>{shortName(item.outputPath)}</b><span>{[formatBytes(item.outputSizeBytes, locale), when(item.createdAt, locale)].filter(Boolean).join(', ')}</span></p>
+              <p><b title={item.outputPath}>{shortName(item.inputPath)}</b><span>{[formatBytes(item.outputSizeBytes, locale), when(item.createdAt, locale)].filter(Boolean).join(', ')}</span></p>
               <CopyButton item={item} copied={copied} onCopy={copy} />
               <FolderButton item={item} />
             </li>

@@ -11,13 +11,14 @@ use crate::output;
 use crate::presets::{self, ClipPreset};
 use crate::quality;
 use crate::settings::{self, AppSettings};
+use crate::taskbar;
 use crate::video_encode::{self, EncodeRequest, ExportProgress};
 use crate::video_probe::{self, VideoMetadata};
 use crate::OpenedWith;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 #[cfg(windows)]
 use crate::ffmpeg::{CREATE_NO_WINDOW, IN_THE_BACKGROUND};
@@ -188,6 +189,7 @@ pub async fn probe_video(
 #[tauri::command]
 pub async fn start_encode(
     app: AppHandle,
+    window: WebviewWindow,
     slot: State<'_, ExportSlot>,
     request: EncodeRequest,
 ) -> Result<(), DropCutError> {
@@ -202,6 +204,7 @@ pub async fn start_encode(
     std::thread::spawn(move || {
         let _guard = guard;
         let report = |progress: ExportProgress| {
+            taskbar::show(&window, &progress);
             let _ = app.emit(video_encode::PROGRESS_EVENT, progress);
         };
         let outcome =

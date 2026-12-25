@@ -18,6 +18,7 @@ mod presets;
 mod quality;
 mod settings;
 mod store;
+mod taskbar;
 mod video_encode;
 mod video_probe;
 

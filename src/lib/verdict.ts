@@ -13,7 +13,7 @@ export const LEVEL_WORDS: Record<Level, TranslationKey> = {
 };
 
 /** Below this many bits for each pixel, even a full-size picture shows the compression. */
-const CLEAN_BITS = 0.05;
+const CLEAN_BITS = 0.04;
 
 /** How the export will look, in the four steps the screen shows. */
 export function verdictLevel(plan: Pick<EncodeEstimate, 'height' | 'fps' | 'videoKbps'>, source: Pick<VideoMetadata, 'width' | 'height' | 'fps'>): Level {

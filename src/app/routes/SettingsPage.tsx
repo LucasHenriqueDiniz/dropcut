@@ -77,71 +77,73 @@ export function SettingsPage() {
       </PageTitle>
 
       <div className="groups">
-        <section className="right-click">
-          <h2>{t('settings.rightClick')}</h2>
-          <Switch label={t('settings.menu')} note={t('settings.menuNote')} checked={hasMenu} onChange={(enabled) => void setMenu(enabled)} />
-          <div className="line">
-            <b>{t('settings.mainSize')}</b>
-            <Choices label={t('settings.mainSize')} className="pills" value={main?.id ?? ''} choices={sizes} onChange={(menu_preset_id) => void set({ menu_preset_id })}><span>MB</span></Choices>
-          </div>
-          <WindowsMenu presets={presets} mainId={settings.menu_preset_id} on={hasMenu} />
-          <div className="line">
-            <p>{t('settings.menuHint')}</p>
-            {hasMenu && <button type="button" className="quiet" onClick={() => void setMenu(true)}><Wrench size={17} />{t('settings.repair')}</button>}
-          </div>
-        </section>
+        <div>
+          <section className="right-click">
+            <h2>{t('settings.rightClick')}</h2>
+            <Switch label={t('settings.menu')} note={t('settings.menuNote')} checked={hasMenu} onChange={(enabled) => void setMenu(enabled)} />
+            <div className="line">
+              <b>{t('settings.mainSize')}</b>
+              <Choices label={t('settings.mainSize')} className="pills" value={main?.id ?? ''} choices={sizes} onChange={(menu_preset_id) => void set({ menu_preset_id })}><span>MB</span></Choices>
+            </div>
+            <WindowsMenu presets={presets} mainId={settings.menu_preset_id} on={hasMenu} />
+            <div className="line">
+              <p>{t('settings.menuHint')}</p>
+              {hasMenu && <button type="button" className="quiet" onClick={() => void setMenu(true)}><Wrench size={17} />{t('settings.repair')}</button>}
+            </div>
+          </section>
 
-        <section>
-          <h2>{t('settings.whenDone')}</h2>
-          <Switch label={t('settings.copyWhenDone')} note={t('settings.copyWhenDoneNote')} checked={settings.copy_when_done} onChange={(copy_when_done) => void set({ copy_when_done })} />
-          <Switch label={t('settings.openFolder')} note={t('settings.openFolderNote')} checked={settings.auto_open_output_folder} onChange={(auto_open_output_folder) => void set({ auto_open_output_folder })} />
-        </section>
+          <section className="file-name">
+            <h2>{t('settings.fileName')}</h2>
+            <input className="text" value={template} maxLength={120} aria-label={t('settings.template')} aria-describedby="template-note" onChange={(event) => type(event.target.value)} />
+            <p>{t('settings.templatePreview')} <b>{preview}.mp4</b></p>
+            <p id="template-note">{t('settings.templateNote')}</p>
+          </section>
+        </div>
+        <div>
+          <section>
+            <h2>{t('settings.whenDone')}</h2>
+            <Switch label={t('settings.copyWhenDone')} note={t('settings.copyWhenDoneNote')} checked={settings.copy_when_done} onChange={(copy_when_done) => void set({ copy_when_done })} />
+            <Switch label={t('settings.openFolder')} note={t('settings.openFolderNote')} checked={settings.auto_open_output_folder} onChange={(auto_open_output_folder) => void set({ auto_open_output_folder })} />
+          </section>
 
-        <section className="file-name">
-          <h2>{t('settings.fileName')}</h2>
-          <input className="text" value={template} maxLength={120} aria-label={t('settings.template')} aria-describedby="template-note" onChange={(event) => type(event.target.value)} />
-          <p>{t('settings.templatePreview')} <b>{preview}.mp4</b></p>
-          <p id="template-note">{t('settings.templateNote')}</p>
-        </section>
-
-        <section className="app">
-          <h2>{t('settings.app')}</h2>
-          <div className="line">
-            <b>{t('settings.language')}</b>
-            <Choices label={t('settings.language')} className="pills" value={locale} choices={SUPPORTED_LOCALES.map((value) => ({ value, content: LOCALE_LABELS[value].replace(/ \(.*/, ''), name: LOCALE_LABELS[value] }))} onChange={setLocale} />
-          </div>
-          <div className="line">
-            <b>{t('settings.openingSize')}</b>
-            <Choices label={t('settings.openingSize')} className="pills" value={settings.default_preset_id} choices={sizes} onChange={(default_preset_id) => void set({ default_preset_id })}><span>MB</span></Choices>
-          </div>
-          <Switch label={t('settings.keepSound')} note={t('settings.keepSoundNote')} checked={settings.keep_audio_default} onChange={(keep_audio_default) => void set({ keep_audio_default })} />
-          <Switch label={t('settings.updates')} note={t('settings.updatesNote')} checked={settings.check_updates} onChange={(check_updates) => void set({ check_updates })} />
-          <label className="line">
-            <b>{t('settings.pictures')}</b>
-            <span className="amount">
-              <input
-                type="range"
-                min={6}
-                max={24}
-                value={settings.timeline_thumbnail_count}
-                aria-label={t('settings.pictures')}
-                style={{ '--at': `${((settings.timeline_thumbnail_count - 6) / 18) * 100}%` } as CSSProperties}
-                onChange={(event) => void set({ timeline_thumbnail_count: Number(event.target.value) })}
-              />
-              <b>{settings.timeline_thumbnail_count}</b>
-            </span>
-          </label>
-        </section>
+          <section className="app">
+            <h2>{t('settings.app')}</h2>
+            <div className="line">
+              <b>{t('settings.language')}</b>
+              <Choices label={t('settings.language')} className="pills" value={locale} choices={SUPPORTED_LOCALES.map((value) => ({ value, content: LOCALE_LABELS[value].replace(/ \(.*/, ''), name: LOCALE_LABELS[value] }))} onChange={setLocale} />
+            </div>
+            <div className="line">
+              <b>{t('settings.openingSize')}</b>
+              <Choices label={t('settings.openingSize')} className="pills" value={settings.default_preset_id} choices={sizes} onChange={(default_preset_id) => void set({ default_preset_id })}><span>MB</span></Choices>
+            </div>
+            <Switch label={t('settings.keepSound')} note={t('settings.keepSoundNote')} checked={settings.keep_audio_default} onChange={(keep_audio_default) => void set({ keep_audio_default })} />
+            <Switch label={t('settings.updates')} note={t('settings.updatesNote')} checked={settings.check_updates} onChange={(check_updates) => void set({ check_updates })} />
+            <label className="line">
+              <b>{t('settings.pictures')}</b>
+              <span className="amount">
+                <input
+                  type="range"
+                  min={6}
+                  max={24}
+                  value={settings.timeline_thumbnail_count}
+                  aria-label={t('settings.pictures')}
+                  style={{ '--at': `${((settings.timeline_thumbnail_count - 6) / 18) * 100}%` } as CSSProperties}
+                  onChange={(event) => void set({ timeline_thumbnail_count: Number(event.target.value) })}
+                />
+                <b>{settings.timeline_thumbnail_count}</b>
+              </span>
+            </label>
+            <footer className="about">
+              {health && (isBroken
+                ? <p role="alert" className="bad"><TriangleAlert size={18} />{t('errors.ffmpegMissing')}</p>
+                : <p><CheckCircle2 size={18} />{t('settings.partsReady')}</p>)}
+              {version && <p>{t('settings.version', { version })}</p>}
+              <button type="button" className="quiet" onClick={() => openExternalLink('github').catch(console.error)}><ExternalLink size={17} />{t('settings.github')}</button>
+              <button type="button" className="quiet" onClick={() => openExternalLink('donate').catch(console.error)}><HandHeart size={17} />{t('topBar.supportAria')}</button>
+            </footer>
+          </section>
+        </div>
       </div>
-
-      <footer className="about">
-        {health && (isBroken
-          ? <p role="alert" className="bad"><TriangleAlert size={18} />{t('errors.ffmpegMissing')}</p>
-          : <p><CheckCircle2 size={18} />{t('settings.partsReady')}</p>)}
-        {version && <p>{t('settings.version', { version })}</p>}
-        <button type="button" className="quiet" onClick={() => openExternalLink('github').catch(console.error)}><ExternalLink size={17} />{t('settings.github')}</button>
-        <button type="button" className="quiet" onClick={() => openExternalLink('donate').catch(console.error)}><HandHeart size={17} />{t('topBar.supportAria')}</button>
-      </footer>
     </main>
   );
 }

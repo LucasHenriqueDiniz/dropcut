@@ -157,7 +157,7 @@ export function ReadyDock({ run, result, picture, onBack, onAnother }: EndProps 
   const isOver = isOverTarget(result);
   const size = formatBytes(result.outputBytes, locale);
   const percent = Math.round((1 - result.outputBytes / run.inputBytes) * 100);
-  const title = t(isOver ? 'ready.overTitle' : 'ready.title', { size });
+  const title = isOver ? t('ready.overTitle') : t('ready.title', { size });
 
   useEffect(() => dock.current?.focus(), []);
   useEffect(() => {

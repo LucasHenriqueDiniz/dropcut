@@ -19,10 +19,7 @@ export function WindowsMenu({ presets, mainId, on }: { presets: ClipPreset[]; ma
   const line = menuLine(main, t);
   return (
     <div className="menu" role="img" aria-label={on ? t('menu.aria', { line }) : t('menu.ariaOff')}>
-      <figure>
-        <img src="/bench/zombie.jpg" alt="" draggable={false} />
-        <figcaption>{t('menu.file')}</figcaption>
-      </figure>
+      <figure><img src="/bench/zombie.jpg" alt="" draggable={false} /></figure>
       <ul>
         <li><SquareArrowOutUpRight size={17} />{t('menu.open')}</li>
         {on && <li className="ours"><Mark />{line}</li>}

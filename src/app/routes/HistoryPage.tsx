@@ -57,9 +57,9 @@ export function HistoryPage() {
             <li key={item.id}>
               <div className="shot">{pictures[item.id] ? <img src={pictures[item.id]} alt="" draggable={false} /> : <i />}<span>{formatLength(item.durationSeconds)}</span></div>
               <div className="about-it">
-                <h2 title={item.outputPath}>{shortName(item.outputPath)}</h2>
+                <h2 title={item.inputPath}>{shortName(item.inputPath)}</h2>
                 <p><b>{t('history.change', { from: formatBytes(item.inputSizeBytes, locale), to: formatBytes(item.outputSizeBytes, locale) })}</b>{item.compressionRatio >= 0.01 && <em>{t('history.smaller', { percent: Math.round(item.compressionRatio * 100) })}</em>}</p>
-                <p title={item.inputPath}><time dateTime={item.createdAt} title={fullDate(item.createdAt)}>{when(item.createdAt, locale) ?? t('history.unknownDate')}</time>. {t('history.source', { name: fileName(item.inputPath) })}</p>
+                <p title={item.outputPath}><time dateTime={item.createdAt} title={fullDate(item.createdAt)}>{when(item.createdAt, locale) ?? t('history.unknownDate')}</time>, {fileName(item.outputPath)}</p>
               </div>
               <CopyButton item={item} copied={copied} onCopy={copy} />
               <FolderButton item={item} />

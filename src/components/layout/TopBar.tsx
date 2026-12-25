@@ -6,7 +6,7 @@ import { useLocale } from '../../lib/locale';
 import { useEditorSession } from '../../lib/EditorSessionProvider';
 import { useExport } from '../../lib/ExportProvider';
 import { isRunning } from '../../lib/exportProgress';
-import { formatBytes, formatSeconds } from '../../lib/format';
+import { formatBytes } from '../../lib/format';
 import { morph } from '../../lib/morph';
 import type { TranslationKey } from '../../lib/i18n';
 
@@ -32,7 +32,6 @@ function OpenVideo() {
     `${Math.min(metadata.width, metadata.height)}p`,
     `${Math.round(metadata.fps || 0)} fps`,
     metadata.video_codec?.toUpperCase(),
-    formatSeconds(metadata.duration_seconds),
   ].filter(Boolean).join(', ');
 
   const close = () => morph(() => {

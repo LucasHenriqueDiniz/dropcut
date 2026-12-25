@@ -28,6 +28,7 @@ export function formatLength(value: number) {
 export const formatBytes = (bytes: number, locale: Locale) => {
   if (!Number.isFinite(bytes)) return '-';
   const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${(mb / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} GB`;
   return `${mb.toLocaleString(locale, { maximumFractionDigits: mb < 100 ? 1 : 0 })} MB`;
 };
 
