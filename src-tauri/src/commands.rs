@@ -430,7 +430,7 @@ pub fn show_small_window(window: WebviewWindow) -> Result<(), String> {
 
 #[tauri::command]
 pub fn get_batch(batch: State<Batch>) -> Snapshot {
-    batch.snapshot()
+    batch.attend()
 }
 
 #[tauri::command]

@@ -31,12 +31,15 @@ pub fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             (area.size.width, area.size.height),
             monitor.scale_factor(),
         );
-        // Windows counts an edge that nobody sees as part of the window.
-        let (outer, inner) = (window.outer_position()?, window.inner_position()?);
-        window.set_position(PhysicalPosition::new(
-            place.x - (inner.x - outer.x),
-            place.y - (inner.y - outer.y),
-        ))?;
+        // Twice, because the first one can take it to a screen with another scale.
+        for _ in 0..2 {
+            // Windows counts an edge that nobody sees as part of the window.
+            let (outer, inner) = (window.outer_position()?, window.inner_position()?);
+            window.set_position(PhysicalPosition::new(
+                place.x - (inner.x - outer.x),
+                place.y - (inner.y - outer.y),
+            ))?;
+        }
     }
     #[cfg(windows)]
     round(&window);

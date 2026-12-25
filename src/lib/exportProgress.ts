@@ -35,7 +35,8 @@ export type BatchItem = {
   progress: ExportProgress;
 };
 
-export type Batch = { items: BatchItem[] };
+/** A higher revision is a later picture of the same list. */
+export type Batch = { revision: number; items: BatchItem[] };
 
 export const isOverTarget = (result: ExportResult) => result.outputBytes > result.targetBytes;
 

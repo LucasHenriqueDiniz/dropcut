@@ -74,6 +74,8 @@ export function SmallWindow() {
     const asked = new Set<number>();
     let isAsking = false;
     let isShown = false;
+    let isGone = false;
+    let latest = 0;
     let request = 0;
     let first = 0;
     let last = 0;
@@ -172,8 +174,9 @@ export function SmallWindow() {
       if (time - last >= (still ? 400 : FRAME_MS - 2)) paint(time);
     };
 
-    const update = ({ items: list }: Batch) => {
-      if (list.length === 0) return;
+    const update = ({ revision, items: list }: Batch) => {
+      if (isGone || revision < latest || list.length === 0) return;
+      latest = revision;
       batch.current = list;
       setItems(list);
       if (isShown) return;
@@ -187,6 +190,7 @@ export function SmallWindow() {
     // The work started before this window existed.
     void unlisten.then(getBatch).then(update).catch(console.error);
     return () => {
+      isGone = true;
       cancelAnimationFrame(request);
       void unlisten.then((stop) => stop());
     };

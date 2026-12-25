@@ -28,9 +28,10 @@ function standIn({ items, locale }: { items: Item[]; locale: string }) {
   const callbacks = new Map<number, (event: unknown) => void>();
   const listeners: number[] = [];
   let now = items;
+  let revision = 0;
   const answers: Record<string, (args: Record<string, never>) => unknown> = {
     'plugin:event|listen': ({ event, handler }) => { if (event === 'batch') listeners.push(handler); return handler; },
-    get_batch: () => ({ items: now }),
+    get_batch: () => ({ revision: ++revision, items: now }),
     get_settings: () => ({ locale }),
     close_batch: () => true,
     drag_batch: () => true,
@@ -40,7 +41,7 @@ function standIn({ items, locale }: { items: Item[]; locale: string }) {
   Object.assign(window, {
     asked,
     __DROPCUT_MODE__: 'progress',
-    batch: (list: Item[]) => { now = list; listeners.forEach((id) => callbacks.get(id)?.({ event: 'batch', id, payload: { items: list } })); },
+    batch: (list: Item[], late = 0) => { now = list; revision += 1; listeners.forEach((id) => callbacks.get(id)?.({ event: 'batch', id, payload: { revision: revision - late, items: list } })); },
     __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
     __TAURI_INTERNALS__: {
       metadata: { currentWindow: { label: 'progress' }, currentWebview: { windowLabel: 'progress', label: 'progress' } },
@@ -166,4 +167,12 @@ test('a video that is still too big can be opened in the editor', async () => {
   assert.match(await page.getByRole('alert').innerText(), /21\.13 MB/);
   await page.getByRole('button', { name: 'Cut it in the app' }).click();
   assert.equal(await wasAsked('open_in_editor'), 1);
+});
+
+test('news that arrive out of order do not take it back', async () => {
+  const { page } = await open([item('zombie', 'encoding', 90)]);
+  await tell(page, [done('zombie')]);
+  await page.evaluate((list) => (window as unknown as { batch: (items: Item[], late: number) => void }).batch(list, 2), [item('zombie', 'encoding', 95)]);
+  await page.clock.runFor(1500);
+  assert.match(await page.getByRole('status').innerText(), /Ready and copied/);
 });

@@ -11,12 +11,15 @@ use crate::settings;
 use crate::video_encode::{self, EncodeRequest, ExportProgress, ExportState};
 use crate::video_probe;
 use serde::Serialize;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 const BATCH_EVENT: &str = "batch";
+/// How long a process with nothing to do waits for a window that never asks.
+const ALONE: Duration = Duration::from_secs(20);
 
 /// One video of the small window.
 #[derive(Debug, Clone, Serialize)]
@@ -34,6 +37,9 @@ pub struct Item {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    /// Grows with every picture taken. The answer to the first question of the
+    /// window can arrive after an event that is newer than it.
+    pub revision: u64,
     pub items: Vec<Item>,
 }
 
@@ -46,6 +52,9 @@ struct State {
     cancelled: bool,
     /// The window is closing. Whatever comes now is for the next process.
     closed: bool,
+    /// The window opened, and will close this process when it is done.
+    attended: bool,
+    revision: u64,
 }
 
 impl State {
@@ -122,6 +131,9 @@ impl Batch {
     /// Puts the videos that failed back in the line. Returns whether there were any.
     pub fn retry(&self) -> bool {
         let mut state = self.state();
+        if state.closed {
+            return false;
+        }
         state.cancelled = false;
         let mut any = false;
         for item in &mut state.items {
@@ -152,9 +164,25 @@ impl Batch {
     }
 
     pub fn snapshot(&self) -> Snapshot {
+        let mut state = self.state();
+        state.revision += 1;
         Snapshot {
-            items: self.state().items.clone(),
+            revision: state.revision,
+            items: state.items.clone(),
         }
+    }
+
+    /// What the window asks for when it opens.
+    pub fn attend(&self) -> Snapshot {
+        self.state().attended = true;
+        self.snapshot()
+    }
+
+    /// Nobody is there to close this process: the window did not open, or has
+    /// nothing to show because another process took the file.
+    fn is_alone(&self) -> bool {
+        let state = self.state();
+        state.items.is_empty() || !state.attended
     }
 
     /// Stops the export that is running and gives up on the ones after it.
@@ -213,10 +241,28 @@ pub fn start(
         }
     });
 
-    std::thread::spawn(move || loop {
-        match batch.next() {
-            Some((index, job)) => run(&app, &batch, &slot, index, &job),
-            None => std::thread::sleep(Duration::from_millis(100)),
+    std::thread::spawn(move || {
+        let mut idle = Instant::now();
+        loop {
+            if let Some((index, job)) = batch.next() {
+                let ran = catch_unwind(AssertUnwindSafe(|| {
+                    run(&app, &batch, &slot, index, &job);
+                }));
+                if ran.is_err() {
+                    // Without this the video would be on its way forever, and the
+                    // window with it.
+                    let failed = Err(DropCutError::Message("The export stopped".to_string()));
+                    batch.set(index, ExportProgress::finished(&failed));
+                    let _ = app.emit(BATCH_EVENT, batch.snapshot());
+                }
+                idle = Instant::now();
+            } else if idle.elapsed() > ALONE && batch.is_alone() && batch.close() {
+                log::warn!("Nobody was left to close this process");
+                app.exit(0);
+                return;
+            } else {
+                std::thread::sleep(Duration::from_millis(100));
+            }
         }
     });
 }
@@ -345,10 +391,33 @@ mod tests {
     }
 
     #[test]
+    fn a_process_that_nobody_will_close_is_noticed() {
+        let batch = Batch::default();
+        batch.attend();
+        // The window is there, and stays hidden because it has nothing to show.
+        assert!(batch.is_alone());
+        batch.state().add(vec![job("a.mp4")]);
+        assert!(!batch.is_alone());
+
+        let unseen = Batch::default();
+        unseen.state().add(vec![job("a.mp4")]);
+        assert!(unseen.is_alone());
+        // Even then, not with work left.
+        assert!(!unseen.close());
+    }
+
+    #[test]
+    fn a_later_picture_has_a_higher_number() {
+        let batch = Batch::default();
+        assert!(batch.attend().revision < batch.snapshot().revision);
+    }
+
+    #[test]
     fn a_closing_window_takes_no_more_files() {
         let line = Line::of_this_user();
         let batch = Batch::default();
         assert!(batch.close());
         assert!(!batch.collect(&line));
+        assert!(!batch.retry());
     }
 }
