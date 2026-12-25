@@ -8,3 +8,12 @@ ul, ol { list-style: none; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Only for the prototype: a phone held up or on its side. The app has neither. */
+.turn { display: none; }
+html:not(.mini) #look > .window { min-height: 660px; }
+@media (max-height: 659px) { html:not(.mini), html:not(.mini) body { overflow: auto; } }
+@media (orientation: portrait) {
+  html:not(.mini) .turn { display: block; padding: 60px 48px; font-size: 46px; font-weight: 700; line-height: 1.3; }
+  .turn a { display: block; width: max-content; margin-top: 44px; padding: 26px 44px; border-radius: 40px; background: #fff2d9; color: #2a1a3e; text-decoration: none; }
+}
