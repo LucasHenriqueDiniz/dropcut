@@ -1,3 +1,9 @@
+; ffmpeg.exe and ffprobe.exe are 100 MB each and almost the same inside. With the
+; usual 8 MB of memory the compressor has forgotten the first when it reaches the
+; second. With 128 MB it stores what they share once, and the installer is half
+; the size.
+SetCompressorDictSize 128
+
 !macro NSIS_HOOK_POSTINSTALL
   ; Context menu entries are registered dynamically by the app itself on first
   ; launch (src-tauri/src/context_menu.rs), keyed to the user's actual presets
