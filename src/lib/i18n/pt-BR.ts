@@ -136,7 +136,6 @@ export const ptBR: TranslationSchema = {
     saveFailed: 'Falha ao salvar as configurações.',
     menuInstalled: 'Menu de contexto do Windows instalado para os presets visíveis.',
     menuRemoved: 'Menu de contexto do Windows removido.',
-    menuUnchanged: 'O menu de contexto não foi alterado.',
     menuInstallFailed: 'Falha ao instalar o menu de contexto.',
     menuRemoveFailed: 'Falha ao remover o menu de contexto.',
     defaultsRestored: 'Padrões restaurados. Salve para aplicá-los.',

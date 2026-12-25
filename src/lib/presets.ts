@@ -17,8 +17,14 @@ export type ClipPreset = {
 
 export type OutputFormat = 'original' | 'landscape' | 'vertical';
 
+/**
+ * Discord counts in MiB and takes 20 for free, 50 with Nitro Basic and 1024 with
+ * Nitro (checked on 2026-12-25). 500 MB stays below the last one on purpose: the
+ * export of a file near 1 GB has never been tried with a Nitro account.
+ * https://docs.discord.com/developers/reference#uploading-files
+ */
 export const DEFAULT_PRESETS: ClipPreset[] = [
-  { id: 'discord-free', label: '10 MB', targetMiB: 10, visible: true, description: 'Discord Free' },
+  { id: 'discord-free', label: '10 MB', targetMiB: 10, visible: true, description: '' },
   { id: 'discord-free-20', label: '20 MB', targetMiB: 20, visible: true, description: 'Discord Free' },
   { id: 'discord-nitro', label: '50 MB', targetMiB: 50, visible: true, description: 'Nitro Basic' },
   { id: 'discord-nitro-max', label: '500 MB', targetMiB: 500, visible: true, description: 'Nitro' },
@@ -51,10 +57,19 @@ function repairBakedMargin(preset: ClipPreset): number {
  * context menu only ever offered the two presets they already had.
  */
 export function migratePresets(stored: ClipPreset[]): ClipPreset[] {
-  const migrated = stored.map((preset) => normalizePreset({ ...preset, targetMiB: repairBakedMargin(preset) }));
+  const migrated = stored.map((preset) => normalizePreset({
+    ...preset,
+    targetMiB: repairBakedMargin(preset),
+    description: repairDiscordLabel(preset),
+  }));
   const known = new Set(migrated.map((preset) => preset.id));
   const missing = DEFAULT_PRESETS.filter((preset) => !known.has(preset.id));
   return [...migrated, ...missing].sort((a, b) => a.targetMiB - b.targetMiB);
+}
+
+/** Discord raised its free limit from 10 to 20 MB in August 2026. */
+function repairDiscordLabel(preset: ClipPreset): string {
+  return preset.id === 'discord-free' && preset.description === 'Discord Free' ? '' : preset.description;
 }
 
 /** Presets saved by older versions carry quality fields that no longer exist. */

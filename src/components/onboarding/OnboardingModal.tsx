@@ -4,8 +4,7 @@ import { Modal } from '../ui/Modal';
 import { Toggle } from '../ui/Toggle';
 import { Button } from '../ui/Button';
 import { useTranslation } from '../../lib/locale';
-import { usePresets } from '../../lib/PresetProvider';
-import { installContextMenu, uninstallContextMenu } from '../../lib/tauri';
+import { setContextMenu } from '../../lib/tauri';
 import type { TranslationKey } from '../../lib/i18n';
 
 // Only the steps that have something real to show carry a screenshot.
@@ -36,7 +35,6 @@ type Props = {
 
 export function OnboardingModal({ open, onComplete }: Props) {
   const t = useTranslation();
-  const { presets } = usePresets();
   const [stepIndex, setStepIndex] = useState(0);
   const [wantsContextMenu, setWantsContextMenu] = useState(true);
 
@@ -44,10 +42,7 @@ export function OnboardingModal({ open, onComplete }: Props) {
   const isLastStep = stepIndex === steps.length - 1;
 
   const finish = () => {
-    // The app registers the context menu on startup, so honouring an opt-out
-    // means actively removing it. Either way this is idempotent.
-    const action = wantsContextMenu ? installContextMenu(presets) : uninstallContextMenu();
-    action.catch(console.error);
+    setContextMenu(wantsContextMenu).catch(console.error);
     onComplete();
   };
 

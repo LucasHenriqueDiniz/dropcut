@@ -16,6 +16,10 @@ pub struct AppSettings {
     pub output_filename_template: String,
     pub timeline_thumbnail_count: u8,
     pub locale: String,
+    /// Whether the user wants DropCut in the right-click menu. Without this the
+    /// app could not tell "removed on purpose" from "not there yet", and put the
+    /// menu back on every launch.
+    pub context_menu: bool,
 }
 
 impl Default for AppSettings {
@@ -24,11 +28,12 @@ impl Default for AppSettings {
             default_output: "same_folder".to_string(),
             default_format: "original".to_string(),
             keep_audio_default: true,
-            default_preset_id: "discord-free".to_string(),
+            default_preset_id: "discord-free-20".to_string(),
             auto_open_output_folder: false,
             output_filename_template: "{target}mb_{name}".to_string(),
             timeline_thumbnail_count: 12,
             locale: "en".to_string(),
+            context_menu: true,
         }
     }
 }

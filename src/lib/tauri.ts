@@ -84,8 +84,8 @@ export const saveSettings = (settings: AppSettings) => invoke<void>('save_settin
 
 export const loadPresets = () => invoke<ClipPreset[]>('load_presets');
 export const savePresets = (presets: ClipPreset[]) => invoke<void>('save_presets', { presets });
-export const installContextMenu = (presets?: ClipPreset[]) => invoke<boolean>('install_context_menu', { presets });
-export const uninstallContextMenu = () => invoke<boolean>('uninstall_context_menu');
+/** Resolves to whether the menu is there now. The choice is kept between launches. */
+export const setContextMenu = (enabled: boolean) => invoke<boolean>('set_context_menu', { enabled });
 export const isContextMenuInstalled = () => invoke<boolean>('is_context_menu_installed');
 export const openExportFolder = (outputPath: string) => invoke<void>('open_export_folder', { outputPath });
 export const getFileSize = (path: string) => invoke<number>('get_file_size', { path });

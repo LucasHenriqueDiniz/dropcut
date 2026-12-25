@@ -4,30 +4,49 @@
   ; instead of a fixed pair baked into the installer.
 !macroend
 
-!macro NSIS_HOOK_POSTUNINSTALL
-  ; Generic video association
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\video\shell\DropCut.Compress.discord_free"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\video\shell\DropCut.Compress.discord_nitro"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\video\shell\DropCut.Compress8"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\video\shell\DropCut.Compress25"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\video\shell\DropCut.OpenEditor"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\video\shell\ClipShrink.Compress8"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\video\shell\ClipShrink.Compress25"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\video\shell\ClipShrink.OpenEditor"
+; Removes every right-click entry DropCut ever made, under any file type.
+; The list of sizes belongs to the user, so it cannot be written down here: a
+; fixed list left behind the entries of every size it did not know.
+Function un.RemoveContextMenu
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  StrCpy $0 0
+  next_type:
+    EnumRegKey $1 HKCU "Software\Classes\SystemFileAssociations" $0
+    StrCmp $1 "" finished
+    IntOp $0 $0 + 1
+    StrCpy $2 0
+  next_entry:
+    EnumRegKey $3 HKCU "Software\Classes\SystemFileAssociations\$1\shell" $2
+    StrCmp $3 "" next_type
+    StrCpy $4 $3 16
+    StrCmp $4 "DropCut.Compress" remove_entry
+    StrCmp $3 "DropCut.OpenEditor" remove_entry
+    StrCpy $4 $3 11
+    StrCmp $4 "ClipShrink." remove_entry
+    IntOp $2 $2 + 1
+    Goto next_entry
+  remove_entry:
+    ; Removing one moves the next into its place, so the position stays. Only a
+    ; key that refuses to go is stepped over, or this would never end.
+    ClearErrors
+    DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\$1\shell\$3"
+    IfErrors 0 next_entry
+    IntOp $2 $2 + 1
+    Goto next_entry
+  finished:
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
 
-  ; Explicit video extensions
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mp4\shell\DropCut.Compress.discord_free"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mp4\shell\DropCut.Compress.discord_nitro"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mkv\shell\DropCut.Compress.discord_free"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mkv\shell\DropCut.Compress.discord_nitro"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mov\shell\DropCut.Compress.discord_free"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.mov\shell\DropCut.Compress.discord_nitro"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.webm\shell\DropCut.Compress.discord_free"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.webm\shell\DropCut.Compress.discord_nitro"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.avi\shell\DropCut.Compress.discord_free"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.avi\shell\DropCut.Compress.discord_nitro"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.wmv\shell\DropCut.Compress.discord_free"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.wmv\shell\DropCut.Compress.discord_nitro"
+!macro NSIS_HOOK_POSTUNINSTALL
+  Call un.RemoveContextMenu
 
   ; Only the thumbnail cache is cleaned here. Presets, settings and history live
   ; in $APPDATA\com.dropcut.desktop and are deleted by Tauri's own uninstall

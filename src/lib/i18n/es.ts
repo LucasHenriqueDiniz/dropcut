@@ -136,7 +136,6 @@ export const es: TranslationSchema = {
     saveFailed: 'No se pudo guardar la configuración.',
     menuInstalled: 'Menú contextual de Windows instalado para los ajustes visibles.',
     menuRemoved: 'Menú contextual de Windows eliminado.',
-    menuUnchanged: 'El menú contextual no se modificó.',
     menuInstallFailed: 'No se pudo instalar el menú contextual.',
     menuRemoveFailed: 'No se pudo quitar el menú contextual.',
     defaultsRestored: 'Predeterminados restaurados. Guarda para conservarlos.',

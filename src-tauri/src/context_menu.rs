@@ -1,145 +1,253 @@
-use crate::presets::ClipPreset;
+//! The entries in the right-click menu of Windows Explorer.
 
-const VIDEO_ASSOCIATION_BASES: [&str; 7] = [
-    "Software\\Classes\\SystemFileAssociations\\video\\shell",
-    "Software\\Classes\\SystemFileAssociations\\.mp4\\shell",
-    "Software\\Classes\\SystemFileAssociations\\.mkv\\shell",
-    "Software\\Classes\\SystemFileAssociations\\.mov\\shell",
-    "Software\\Classes\\SystemFileAssociations\\.webm\\shell",
-    "Software\\Classes\\SystemFileAssociations\\.avi\\shell",
-    "Software\\Classes\\SystemFileAssociations\\.wmv\\shell",
+use crate::presets::{self, ClipPreset};
+use crate::settings;
+use std::sync::Mutex;
+use tauri::AppHandle;
+
+/// Changes come from the settings page, the tour and every preset edit. One at a
+/// time, or a removal could be undone by an update that started before it.
+static CHANGING: Mutex<()> = Mutex::new(());
+
+const ASSOCIATIONS: &str = "Software\\Classes\\SystemFileAssociations";
+
+/// "video" covers every type Windows already knows as video. The others are
+/// there because some PCs do not have them registered that way. `.ts` is left
+/// out on purpose: it is also the extension of TypeScript files.
+const ASSOCIATED_TYPES: [&str; 11] = [
+    "video", ".mp4", ".mkv", ".mov", ".webm", ".avi", ".wmv", ".m4v", ".flv", ".mts", ".m2ts",
 ];
 
-// "ClipShrink" was this product's old name before it was rebranded to DropCut.
-// These entries stay here so uninstall/reinstall also cleans up registry keys
-// left behind by installs that predate the rename.
-const KNOWN_CONTEXT_KEYS: [&str; 11] = [
-    "DropCut.Compress.discord_free",
-    "DropCut.Compress.discord_nitro",
-    "DropCut.Compress8",
-    "DropCut.Compress25",
-    "DropCut.OpenEditor",
-    "ClipShrink.Compress8",
-    "ClipShrink.Compress25",
-    "ClipShrink.OpenEditor",
-    "DropCut.Compress.discord_free_",
-    "DropCut.Compress.discord_nitro_",
-    "DropCut.Compress",
-];
+/// "ClipShrink" was the name of this product before it became DropCut.
+const OWN_PREFIXES: [&str; 3] = ["DropCut.Compress", "DropCut.OpenEditor", "ClipShrink."];
 
-#[cfg(target_os = "windows")]
-pub fn install_context_menu(presets: &[ClipPreset]) -> Result<bool, String> {
-    use windows_registry::*;
-
-    let hkcu = CURRENT_USER;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-
-    uninstall_context_menu()?;
-
-    for base in VIDEO_ASSOCIATION_BASES {
-        for preset in presets.iter().filter(|preset| preset.visible) {
-            let key = format!("DropCut.Compress.{}", sanitize_key(&preset.id));
-            let full = format!("{}\\{}", base, key);
-            let shell = hkcu.create(&full).map_err(|e| e.to_string())?;
-            shell
-                .set_string("", format!("Compress with DropCut ({})", preset.label))
-                .map_err(|e| e.to_string())?;
-            shell
-                .set_string("Icon", exe.display().to_string())
-                .map_err(|e| e.to_string())?;
-
-            let cmd = hkcu
-                .create(format!("{}\\command", full))
-                .map_err(|e| e.to_string())?;
-            cmd.set_string(
-                "",
-                format!(
-                    "\"{}\" --background-compress --preset-id \"{}\" --input \"%1\"",
-                    exe.display(),
-                    preset.id.replace('"', "")
-                ),
-            )
-            .map_err(|e| e.to_string())?;
-        }
-    }
-
-    Ok(true)
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MenuEntry {
+    key: String,
+    label: String,
+    command: String,
 }
 
-#[cfg(target_os = "windows")]
-fn sanitize_key(value: &str) -> String {
-    value
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+fn menu_label(locale: &str, preset: &str) -> String {
+    match locale {
+        "pt-BR" => format!("Comprimir com o DropCut ({preset})"),
+        "es" => format!("Comprimir con DropCut ({preset})"),
+        _ => format!("Compress with DropCut ({preset})"),
+    }
+    // Explorer reads one "&" as the mark of a shortcut key and hides it.
+    .replace('&', "&&")
+}
+
+fn menu_entries(presets: &[ClipPreset], locale: &str, exe: &str) -> Vec<MenuEntry> {
+    presets
+        .iter()
+        .filter(|preset| preset.visible)
+        .map(|preset| MenuEntry {
+            key: format!(
+                "DropCut.Compress.{}",
+                preset.id.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
+            ),
+            label: menu_label(locale, &preset.label),
+            command: format!(
+                "\"{exe}\" --background-compress --preset-id \"{}\" --input \"%1\"",
+                preset.id.replace('"', "")
+            ),
+        })
         .collect()
 }
 
-#[cfg(target_os = "windows")]
-pub fn uninstall_context_menu() -> Result<bool, String> {
-    use windows_registry::*;
-    let hkcu = CURRENT_USER;
-    for base in VIDEO_ASSOCIATION_BASES {
-        for key in KNOWN_CONTEXT_KEYS {
-            let _ = hkcu.remove_tree(format!("{}\\{}", base, key));
-        }
-        if let Ok(shell) = hkcu.open(base) {
-            for key in shell.keys().map_err(|e| e.to_string())? {
-                if key.starts_with("DropCut.Compress")
-                    || key.starts_with("DropCut.OpenEditor")
-                    || key.starts_with("ClipShrink.")
-                {
-                    let _ = hkcu.remove_tree(format!("{}\\{}", base, key));
-                }
-            }
+/// Makes the menu match the presets, the language and the place of this app.
+pub fn refresh(app: &AppHandle) -> Result<(), String> {
+    // Never from a debug build: `tauri dev` would point every right-click at
+    // target\\debug\\dropcut.exe, which is gone on the next rebuild.
+    if cfg!(debug_assertions) || cfg!(not(windows)) {
+        return Ok(());
+    }
+    let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
+    let settings = settings::load_settings(app);
+    if !settings.context_menu {
+        return Ok(());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let entries = menu_entries(
+        &presets::load_presets(app),
+        &settings.locale,
+        &exe.display().to_string(),
+    );
+    if registry::matches(&entries) {
+        return Ok(());
+    }
+    registry::replace(&entries, &exe.display().to_string())
+}
+
+/// The choice of the user, remembered before anything is touched.
+pub fn set_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    {
+        let _changing = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut settings = settings::load_settings(app);
+        settings.context_menu = enabled;
+        settings::save_settings(app, settings).map_err(|e| e.to_string())?;
+        if !enabled {
+            return registry::replace(&[], "");
         }
     }
-    Ok(true)
+    refresh(app)
 }
 
-/// Whether the menu is registered *and* still points at this executable.
-///
-/// A plain existence check let a dead entry survive forever: after the app was
-/// reinstalled somewhere else — or after a `tauri dev` build claimed the keys —
-/// startup saw "already installed" and never repaired the broken path, so every
-/// right-click silently did nothing.
-#[cfg(target_os = "windows")]
-pub fn is_context_menu_installed() -> Result<bool, String> {
-    use windows_registry::*;
-    let hkcu = CURRENT_USER;
-    let Ok(exe) = std::env::current_exe() else {
-        return Ok(false);
-    };
-    let exe = exe.display().to_string();
+pub fn is_installed() -> bool {
+    std::env::current_exe().is_ok_and(|exe| registry::points_to(&exe.display().to_string()))
+}
 
-    for base in VIDEO_ASSOCIATION_BASES {
-        if let Ok(shell) = hkcu.open(base) {
-            for key in shell.keys().map_err(|e| e.to_string())? {
-                if !key.starts_with("DropCut.Compress") {
-                    continue;
-                }
-                let command = hkcu
-                    .open(format!("{}\\{}\\command", base, key))
-                    .ok()
-                    .and_then(|cmd| cmd.get_string("").ok())
-                    .unwrap_or_default();
-                if command.contains(&exe) {
-                    return Ok(true);
-                }
+#[cfg(windows)]
+mod registry {
+    use super::{MenuEntry, ASSOCIATED_TYPES, ASSOCIATIONS, OWN_PREFIXES};
+    use windows_registry::CURRENT_USER;
+
+    fn shell_path(kind: &str) -> String {
+        format!("{ASSOCIATIONS}\\{kind}\\shell")
+    }
+
+    fn own_keys(kind: &str) -> Vec<String> {
+        let Ok(shell) = CURRENT_USER.open(shell_path(kind)) else {
+            return Vec::new();
+        };
+        let Ok(keys) = shell.keys() else {
+            return Vec::new();
+        };
+        keys.filter(|key| OWN_PREFIXES.iter().any(|prefix| key.starts_with(prefix)))
+            .collect()
+    }
+
+    fn read(kind: &str, key: &str) -> Option<MenuEntry> {
+        let path = format!("{}\\{key}", shell_path(kind));
+        let value = |path: &str| CURRENT_USER.open(path).ok()?.get_string("").ok();
+        Some(MenuEntry {
+            key: key.to_string(),
+            label: value(&path)?,
+            command: value(&format!("{path}\\command"))?,
+        })
+    }
+
+    pub fn matches(wanted: &[MenuEntry]) -> bool {
+        ASSOCIATED_TYPES.iter().all(|kind| {
+            own_keys(kind).len() == wanted.len()
+                && wanted
+                    .iter()
+                    .all(|entry| read(kind, &entry.key).as_ref() == Some(entry))
+        })
+    }
+
+    pub fn points_to(exe: &str) -> bool {
+        ASSOCIATED_TYPES.iter().any(|kind| {
+            own_keys(kind)
+                .iter()
+                .filter_map(|key| read(kind, key))
+                .any(|entry| entry.command.contains(exe))
+        })
+    }
+
+    pub fn replace(entries: &[MenuEntry], icon: &str) -> Result<(), String> {
+        for kind in ASSOCIATED_TYPES {
+            for key in own_keys(kind) {
+                CURRENT_USER
+                    .remove_tree(format!("{}\\{key}", shell_path(kind)))
+                    .map_err(|e| e.to_string())?;
+            }
+            for entry in entries {
+                let path = format!("{}\\{}", shell_path(kind), entry.key);
+                let write = || -> windows_registry::Result<()> {
+                    let item = CURRENT_USER.create(&path)?;
+                    item.set_string("", &entry.label)?;
+                    item.set_string("Icon", icon)?;
+                    CURRENT_USER
+                        .create(format!("{path}\\command"))?
+                        .set_string("", &entry.command)
+                };
+                write().map_err(|e| e.to_string())?;
             }
         }
+        Ok(())
     }
-    Ok(false)
+
+    /// Writes to the real menu of the user, so it only runs on the CI machine.
+    #[cfg(test)]
+    mod tests {
+        use super::super::menu_entries;
+        use super::*;
+        use crate::presets::default_presets;
+
+        #[test]
+        fn the_menu_is_written_updated_and_removed() {
+            if std::env::var_os("CI").is_none() {
+                return;
+            }
+            let exe = r"C:\Program Files\DropCut\dropcut.exe";
+            let mut presets = default_presets();
+            let first = menu_entries(&presets, "en", exe);
+            replace(&first, exe).expect("written");
+            assert!(matches(&first) && points_to(exe));
+
+            presets[0].visible = false;
+            presets[1].label = "Trabalho".to_string();
+            let second = menu_entries(&presets, "pt-BR", exe);
+            assert!(!matches(&second), "a change has to be noticed");
+            replace(&second, exe).expect("updated");
+            assert!(matches(&second));
+            assert_eq!(own_keys(".mp4").len(), 3);
+
+            replace(&[], "").expect("removed");
+            assert!(!points_to(exe));
+            assert!(ASSOCIATED_TYPES
+                .iter()
+                .all(|kind| own_keys(kind).is_empty()));
+        }
+    }
 }
 
-#[cfg(not(target_os = "windows"))]
-pub fn install_context_menu(_presets: &[ClipPreset]) -> Result<bool, String> {
-    Ok(false)
+#[cfg(not(windows))]
+mod registry {
+    use super::MenuEntry;
+
+    pub fn matches(_wanted: &[MenuEntry]) -> bool {
+        true
+    }
+    pub fn points_to(_exe: &str) -> bool {
+        false
+    }
+    pub fn replace(_entries: &[MenuEntry], _icon: &str) -> Result<(), String> {
+        Ok(())
+    }
 }
-#[cfg(not(target_os = "windows"))]
-pub fn uninstall_context_menu() -> Result<bool, String> {
-    Ok(false)
-}
-#[cfg(not(target_os = "windows"))]
-pub fn is_context_menu_installed() -> Result<bool, String> {
-    Ok(false)
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::presets::default_presets;
+
+    #[test]
+    fn entries_follow_the_visible_presets_and_the_language() {
+        let mut presets = default_presets();
+        presets[0].visible = false;
+        presets[1].label = "Discord & friends".to_string();
+        let entries = menu_entries(&presets, "pt-BR", r"C:\DropCut\dropcut.exe");
+        assert_eq!(entries.len(), presets.len() - 1);
+        assert_eq!(entries[0].key, "DropCut.Compress.discord_free_20");
+        assert_eq!(
+            entries[0].label,
+            "Comprimir com o DropCut (Discord && friends)"
+        );
+        assert_eq!(
+            entries[0].command,
+            r#""C:\DropCut\dropcut.exe" --background-compress --preset-id "discord-free-20" --input "%1""#
+        );
+    }
+
+    /// The uninstaller finds the entries by these prefixes.
+    #[test]
+    fn the_uninstaller_knows_every_prefix() {
+        let hooks = include_str!("../nsis-hooks.nsh");
+        for prefix in OWN_PREFIXES {
+            assert!(hooks.contains(&format!("\"{prefix}\"")), "{prefix}");
+        }
+    }
 }

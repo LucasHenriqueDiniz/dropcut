@@ -63,7 +63,6 @@ jobs:
         run: |
           $artifacts = @(
             Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -File -ErrorAction SilentlyContinue
-            Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -File -ErrorAction SilentlyContinue
           )
 
           if ($artifacts.Count -eq 0) {

@@ -38,7 +38,7 @@ impl ClipPreset {
 
 pub fn default_presets() -> Vec<ClipPreset> {
     [
-        ("discord-free", "10 MB", 10.0, "Discord Free"),
+        ("discord-free", "10 MB", 10.0, ""),
         ("discord-free-20", "20 MB", 20.0, "Discord Free"),
         ("discord-nitro", "50 MB", 50.0, "Nitro Basic"),
         ("discord-nitro-max", "500 MB", 500.0, "Nitro"),
