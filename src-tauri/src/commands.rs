@@ -1,27 +1,28 @@
+use crate::batch::{Batch, Snapshot};
+use crate::clipboard;
 use crate::context_menu;
 use crate::errors::DropCutError;
 use crate::export_slot::ExportSlot;
 use crate::ffmpeg;
 use crate::frame::FrameShape;
-use crate::headless::BackgroundArgs;
 use crate::history::HistoryEntry;
 use crate::log_util::emit_log;
 use crate::output;
 use crate::presets::{self, ClipPreset};
 use crate::quality;
 use crate::settings::{self, AppSettings};
-use crate::video_encode::{self, EncodeRequest};
+use crate::video_encode::{self, EncodeRequest, ExportProgress};
 use crate::video_probe::{self, VideoMetadata};
+use crate::OpenedWith;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
+#[cfg(windows)]
+use crate::ffmpeg::{CREATE_NO_WINDOW, IN_THE_BACKGROUND};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 /// Off the main thread: a plain command runs on the one that draws the window,
 /// which froze for as long as FFmpeg took to start a dozen times.
@@ -109,7 +110,7 @@ fn make_thumbnails(
             .arg(&out_path);
 
         #[cfg(windows)]
-        command.creation_flags(CREATE_NO_WINDOW);
+        command.creation_flags(IN_THE_BACKGROUND);
 
         let output = command.output().map_err(|e| e.to_string())?;
         if !output.status.success() {
@@ -160,7 +161,19 @@ pub async fn start_encode(
     let meta = video_probe::probe_video(&request.input_path).await?;
     std::thread::spawn(move || {
         let _guard = guard;
-        video_encode::export(&app, request, meta, &slot);
+        let report = |progress: ExportProgress| {
+            let _ = app.emit(video_encode::PROGRESS_EVENT, progress);
+        };
+        let outcome =
+            video_encode::export(&app, &request, &meta, &slot, &report).map(|mut result| {
+                if result.fits() && settings::load_settings(&app).copy_when_done {
+                    result.copied = clipboard::copy_files(&[PathBuf::from(&result.output_path)])
+                        .inspect_err(|error| log::warn!("Could not copy the file: {error}"))
+                        .is_ok();
+                }
+                result
+            });
+        report(ExportProgress::finished(&outcome));
     });
     Ok(())
 }
@@ -319,26 +332,32 @@ pub fn open_external_link(kind: String) -> Result<(), String> {
     Ok(())
 }
 
+/// The video that "Open in the editor" was clicked on, the first time it is asked.
 #[tauri::command]
-pub fn is_background_launch(background_launch: State<bool>) -> bool {
-    *background_launch
-}
-
-#[tauri::command]
-pub fn start_background_compress(
-    app: AppHandle,
-    background_args: State<BackgroundArgs>,
-    slot: State<ExportSlot>,
-) -> Result<(), DropCutError> {
-    let args = background_args
+pub fn take_opened_video(opened_with: State<OpenedWith>) -> Option<String> {
+    opened_with
         .0
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .take()
-        .ok_or_else(|| {
-            DropCutError::Message("No background compression request is available".to_string())
-        })?;
-    crate::headless::start_background_compress(app, args, slot.inner().clone())
+}
+
+/// What the small window has to show. It opens after the work has started.
+#[tauri::command]
+pub fn get_batch(batch: State<Batch>) -> Snapshot {
+    batch.snapshot()
+}
+
+#[tauri::command]
+pub fn cancel_batch(batch: State<Batch>, slot: State<ExportSlot>) {
+    batch.cancel(&slot);
+}
+
+/// Asks to close the small window. The answer is no while there is work, because
+/// another file may have come in the meantime.
+#[tauri::command]
+pub fn close_batch(batch: State<Batch>) -> bool {
+    batch.close()
 }
 
 #[tauri::command]

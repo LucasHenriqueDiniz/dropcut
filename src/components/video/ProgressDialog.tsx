@@ -146,6 +146,8 @@ export function ProgressDialog({ open, progress, inputSizeBytes, onCancel, onClo
                 </p>
               )}
 
+              {result?.copied && <p className="mb-4 text-sm text-emerald-100">{t('progress.copied')}</p>}
+
               {hasSizeSummary && (
                 <div className="mb-4 grid gap-2 sm:grid-cols-2">
                   <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2">

@@ -1,7 +1,7 @@
 //! Makes exports of different DropCut processes take turns.
 //!
-//! Every right-click starts its own process. With five files selected, five
-//! FFmpeg ran at once, each asking for every core of the machine.
+//! The files of a right-click already come out one by one, see `line`. The editor
+//! is a process of its own, and two FFmpeg would each ask for every core.
 
 use crate::errors::Result;
 use crate::export_slot::ExportSlot;
@@ -46,7 +46,7 @@ fn wait_for_lock(path: &Path, slot: &ExportSlot, on_wait: impl FnOnce()) -> Resu
     }
 }
 
-fn open_exclusive(path: &Path) -> std::io::Result<File> {
+pub(crate) fn open_exclusive(path: &Path) -> std::io::Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create(true).truncate(false);
     #[cfg(windows)]
@@ -57,7 +57,7 @@ fn open_exclusive(path: &Path) -> std::io::Result<File> {
     options.open(path)
 }
 
-fn is_taken(error: &std::io::Error) -> bool {
+pub(crate) fn is_taken(error: &std::io::Error) -> bool {
     const ERROR_SHARING_VIOLATION: i32 = 32;
     cfg!(windows) && error.raw_os_error() == Some(ERROR_SHARING_VIOLATION)
 }

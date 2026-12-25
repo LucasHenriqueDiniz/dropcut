@@ -1,140 +1,161 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { CheckCircle2, Clapperboard, Loader2, Square, TriangleAlert, XCircle } from 'lucide-react';
-import { cancelExport, listenToExportProgress, startBackgroundCompress } from '../lib/tauri';
-import { STARTING, errorText, failedWith, isRunning, type ExportProgress } from '../lib/exportProgress';
+import { CheckCircle2, Clapperboard, FolderOpen, Loader2, Square, TriangleAlert, XCircle } from 'lucide-react';
+import { cancelBatch, closeBatch, getBatch, listenToBatch, openExportFolder } from '../lib/tauri';
+import { errorText, isOverTarget, isRunning, type Batch, type BatchItem } from '../lib/exportProgress';
 import { formatBytes } from '../lib/format';
 import { useTranslation } from '../lib/locale';
 
-/** Long enough to see that it worked. Anything worth reading stays open. */
-const CLOSE_AFTER_MS = 1500;
-/** Nothing was compressed, which takes a sentence to say. */
-const CLOSE_UNTOUCHED_AFTER_MS = 5000;
+/** Enough to read that the file is on the clipboard. A problem stays open. */
+const CLOSE_AFTER_MS = 5000;
+const CLOSE_CANCELLED_AFTER_MS = 1500;
+
+const isDone = (item: BatchItem) => item.progress.state === 'done';
+const isBad = ({ progress }: BatchItem) =>
+  progress.state === 'error' || (progress.result !== null && isOverTarget(progress.result));
 
 export function ProgressWindow() {
-  const [progress, setProgress] = useState<ExportProgress>(STARTING);
+  const [items, setItems] = useState<BatchItem[]>([]);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const shown = useRef(false);
   const t = useTranslation();
 
   useEffect(() => {
-    let closeTimer: number | undefined;
-    const unlisten = listenToExportProgress((next) => {
-      setProgress(next);
-      // With several files selected each one has its own window. Those waiting
-      // for their turn stay hidden instead of piling up on the screen.
-      if (next.state !== 'queued') void getCurrentWindow().show();
-
-      const fits = next.result === null || next.result.outputBytes <= next.result.targetBytes;
-      if ((next.state === 'done' && fits) || next.state === 'cancelled') {
-        closeTimer = window.setTimeout(() => void getCurrentWindow().close(), next.result?.untouched ? CLOSE_UNTOUCHED_AFTER_MS : CLOSE_AFTER_MS);
-      }
-    });
-
-    void (async () => {
-      try {
-        await unlisten;
-        await startBackgroundCompress();
-      } catch (error) {
-        setProgress(failedWith(error));
-        await getCurrentWindow().show();
-      } finally {
-        document.getElementById('boot-splash')?.remove();
-      }
-    })();
-
+    const update = (batch: Batch) => {
+      if (batch.items.length === 0) return;
+      setItems(batch.items);
+      if (shown.current) return;
+      shown.current = true;
+      document.getElementById('boot-splash')?.remove();
+      void getCurrentWindow().show();
+    };
+    const unlisten = listenToBatch(update);
+    // The work started before this window existed.
+    void unlisten.then(getBatch).then(update).catch(console.error);
     return () => {
-      if (closeTimer) window.clearTimeout(closeTimer);
-      unlisten.then((fn) => fn());
+      void unlisten.then((stop) => stop());
     };
   }, []);
 
-  const { state, result } = progress;
-  const isDone = state === 'done';
-  const isCancelled = state === 'cancelled';
-  const isError = state === 'error';
-  const isFinished = !isRunning(state);
-  const isOverTarget = isDone && result !== null && result.outputBytes > result.targetBytes;
-  const rounded = isDone ? 100 : Math.round(progress.progress);
-  const title = isError
-    ? t('progress.exportFailed')
-    : isCancelled
-      ? t('progress.exportCancelled')
-      : isDone
-        ? t(result?.untouched ? 'progress.untouchedTitle' : 'progress.exportComplete')
-        : rounded > 0
-          ? t('progress.compressingVideo')
-          : t('progress.preparingExport');
-  const detail = isOverTarget
-    ? t('progress.overTarget', { size: formatBytes(result.outputBytes), target: formatBytes(result.targetBytes) })
-    : isDone
-      ? result?.untouched
-        ? t('progress.untouched', { target: formatBytes(result.targetBytes) })
-        : t('progress.compressedReady')
-      : isCancelled
-        ? t('progress.cancelledDetail')
-        : progress.error
-          ? errorText(t, progress.error)
-          : state === 'queued'
-            ? t('progress.queued')
-            : state === 'adjusting'
-              ? t('progress.stageAdjusting')
-              : rounded > 0
-                ? t('progress.stageEncoding')
-                : t('progress.startingStage');
+  const close = useCallback(async () => {
+    // Another video may have come in while this one was finishing.
+    if (await closeBatch().catch(() => true)) await getCurrentWindow().close();
+  }, []);
 
-  const handleCancel = async () => {
-    setIsCancelling(true);
-    await cancelExport().catch(console.error);
-  };
+  const current = items.findIndex((item) => isRunning(item.progress.state));
+  const isFinished = items.length > 0 && current < 0;
+  const isCancelled = items.some((item) => item.progress.state === 'cancelled');
+  const hasProblem = items.some(isBad);
+
+  useEffect(() => {
+    if (!isFinished || hasProblem || isHovered) return;
+    const timer = window.setTimeout(() => void close(), isCancelled ? CLOSE_CANCELLED_AFTER_MS : CLOSE_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [close, hasProblem, isCancelled, isFinished, isHovered]);
+
+  if (items.length === 0) return null;
+
+  const done = items.filter(isDone);
+  const item = items[isFinished ? items.length - 1 : current];
+  const { state, progress, result, error } = item.progress;
+  const problem = isFinished ? items.find(isBad) : undefined;
+  const isMany = items.length > 1;
+  const percent = isFinished ? 100 : Math.round(progress);
+  const copied = done.filter((one) => one.progress.result?.copied).length;
+  const lastOutput = done[done.length - 1]?.progress.result?.outputPath;
+
+  const title = !isFinished
+    ? percent > 0 ? t('progress.compressingVideo') : t('progress.preparingExport')
+    : isMany && done.length > 0
+      ? t('progress.manyDone', { done: done.length, total: items.length })
+      : state === 'error'
+        ? t('progress.exportFailed')
+        : state === 'cancelled'
+          ? t('progress.exportCancelled')
+          : result?.untouched
+            ? t('progress.untouchedTitle')
+            : result
+              ? `${formatBytes(item.inputBytes)} → ${formatBytes(result.outputBytes)}`
+              : t('progress.exportComplete');
+
+  const problemText = problem
+    ? problem.progress.error
+      ? errorText(t, problem.progress.error)
+      : problem.progress.result
+        ? t('progress.overTarget', { size: formatBytes(problem.progress.result.outputBytes), target: formatBytes(problem.progress.result.targetBytes) })
+        : ''
+    : '';
+  const untouched = !isMany && result?.untouched ? `${t('progress.untouched', { target: formatBytes(result.targetBytes) })} ` : '';
+  const detail = problem
+    ? isMany ? `${problem.name}: ${problemText}` : problemText
+    : isFinished
+      ? copied > 1
+        ? t('progress.copiedMany', { count: copied })
+        : copied === 1
+          ? `${untouched}${t('progress.copied')}`
+          : untouched || (isCancelled ? t('progress.cancelledDetail') : t('progress.compressedReady'))
+      : error
+        ? errorText(t, error)
+        : state === 'queued' && items.every((one) => !isDone(one))
+          ? t('progress.waiting')
+          : state === 'adjusting'
+            ? t('progress.stageAdjusting')
+            : isMany ? t('progress.position', { position: current + 1, total: items.length }) : '';
+
+  const tone = problem
+    ? problem.progress.error ? 'text-red-300 bg-red-500/15' : 'text-amber-300 bg-amber-400/15'
+    : isFinished && !isCancelled ? 'text-emerald-300 bg-emerald-500/15' : 'text-[#4fc3a1] bg-[#4fc3a1]/12';
+  const Icon = problem ? (problem.progress.error ? XCircle : TriangleAlert) : isFinished && !isCancelled ? CheckCircle2 : Clapperboard;
 
   return (
-    <div className="grid min-h-screen place-items-center bg-[#07080c] p-4 text-white">
-      <div className="w-full max-w-[380px] overflow-hidden rounded-[28px] border border-white/10 bg-[#090d13] shadow-[0_22px_80px_rgba(0,0,0,0.55)]">
-        <div className="relative p-5">
-          <div className="pointer-events-none absolute inset-0 rounded-[28px] bg-[radial-gradient(circle_at_20%_0%,rgba(79,195,161,0.18),transparent_34%),radial-gradient(circle_at_80%_30%,rgba(124,58,237,0.16),transparent_30%)]" />
-          <div className="relative flex items-center gap-3">
-            <div className={`grid size-11 shrink-0 place-items-center rounded-2xl border ${isError ? 'border-red-300/20 bg-red-500/15 text-red-300' : isOverTarget ? 'border-amber-300/20 bg-amber-400/15 text-amber-300' : isDone ? 'border-emerald-300/20 bg-emerald-500/15 text-emerald-300' : 'border-[#4fc3a1]/25 bg-[#4fc3a1]/12 text-[#4fc3a1]'}`}>
-              {isError ? <XCircle size={20} /> : isOverTarget ? <TriangleAlert size={20} /> : isDone ? <CheckCircle2 size={20} /> : <Clapperboard size={20} />}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] uppercase tracking-[0.18em] text-white/35">DropCut</p>
-              <p className="mt-1 truncate text-base font-semibold text-white">{title}</p>
-            </div>
-            {!isFinished ? <Loader2 size={18} className="animate-spin text-[#4fc3a1]" /> : null}
-          </div>
+    <div
+      data-tauri-drag-region
+      onPointerEnter={() => setIsHovered(true)}
+      onPointerLeave={() => setIsHovered(false)}
+      className="flex h-screen flex-col justify-between bg-[#090d13] p-6 text-white"
+    >
+      <div className="pointer-events-none flex items-center gap-4">
+        <div className={`grid size-12 shrink-0 place-items-center rounded-2xl ${tone}`}><Icon size={24} /></div>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-xl font-semibold">{title}</h1>
+          <p className="mt-0.5 truncate text-sm text-white/70">{isFinished && isMany ? items.map((one) => one.name).join(', ') : item.name}</p>
+        </div>
+        {!isFinished && <span className="font-mono text-2xl font-semibold text-[#4fc3a1]">{percent}%</span>}
+      </div>
 
-          <div className="relative mt-5">
-            <div className="mb-2 flex items-center justify-between text-xs text-white/45">
-              <span>{isDone ? t('progress.finalized') : rounded > 0 ? t('progress.encodingFrames') : t('progress.startingFfmpeg')}</span>
-              <span className="font-mono text-[#4fc3a1]">{rounded}%</span>
-            </div>
-            <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={rounded} className="h-2.5 overflow-hidden rounded-full border border-white/10 bg-white/[0.06]">
-              <div className={`h-full rounded-full transition-all duration-300 ${isError ? 'bg-red-400' : isDone ? 'bg-emerald-400' : 'bg-gradient-to-r from-[#1d9e75] to-[#8b5cf6]'}`} style={{ width: `${rounded}%` }} />
-            </div>
-            <p aria-live="polite" className="mt-3 max-h-24 min-h-8 overflow-auto text-xs leading-relaxed text-white/65">{detail}</p>
-          </div>
+      <div className="pointer-events-none">
+        <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-3 overflow-hidden rounded-full bg-white/10">
+          <div className={`h-full rounded-full transition-all duration-300 ${problem ? 'bg-amber-400' : isFinished ? 'bg-emerald-400' : 'bg-[#4fc3a1]'}`} style={{ width: `${percent}%` }} />
+        </div>
+        <p aria-live="polite" className="mt-3 max-h-24 min-h-6 overflow-auto text-sm leading-relaxed text-white/80">{detail}</p>
+      </div>
 
-          {!isFinished ? (
-            <button
-              type="button"
-              onClick={handleCancel}
-              disabled={isCancelling}
-              className="relative mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-100 transition hover:border-red-200/45 hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isCancelling ? <Loader2 size={16} className="animate-spin" /> : <Square size={14} />}
-              {isCancelling ? t('progress.cancelling') : t('progress.cancelCompression')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void getCurrentWindow().close()}
-              className="relative mt-4 w-full rounded-xl border border-white/10 bg-white/[0.06] px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10"
-            >
-              {t('common.close')}
+      {isFinished ? (
+        <div className="flex gap-3">
+          {lastOutput && (
+            <button type="button" onClick={() => void openExportFolder(lastOutput).catch(console.error)} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-white/[0.08] px-4 py-3 text-sm font-semibold transition hover:bg-white/[0.14]">
+              <FolderOpen size={18} /> {t('progress.showFolder')}
             </button>
           )}
+          <button type="button" onClick={() => void close()} className="flex-1 rounded-xl bg-white/[0.08] px-4 py-3 text-sm font-semibold transition hover:bg-white/[0.14]">
+            {t('common.close')}
+          </button>
         </div>
-      </div>
+      ) : (
+        <button
+          type="button"
+          disabled={isCancelling}
+          onClick={() => {
+            setIsCancelling(true);
+            void cancelBatch().catch(console.error);
+          }}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-white/[0.08] px-4 py-3 text-sm font-semibold transition hover:bg-red-500/25 disabled:opacity-60"
+        >
+          {isCancelling ? <Loader2 size={16} className="animate-spin" /> : <Square size={14} />}
+          {isCancelling ? t('progress.cancelling') : t('progress.cancelCompression')}
+        </button>
+      )}
     </div>
   );
 }

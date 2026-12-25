@@ -7,6 +7,8 @@ export type ExportResult = {
   outputPath: string;
   outputBytes: number;
   targetBytes: number;
+  /** Whether it is on the clipboard, ready for Ctrl+V. */
+  copied: boolean;
   /** The video already fitted, so nothing was compressed. */
   untouched: boolean;
 };
@@ -23,6 +25,17 @@ export type ExportProgress = {
   result: ExportResult | null;
   error: AppError | null;
 };
+
+/** One video of the small window. Mirrors `Item` in `batch.rs`. */
+export type BatchItem = {
+  name: string;
+  inputBytes: number;
+  progress: ExportProgress;
+};
+
+export type Batch = { items: BatchItem[] };
+
+export const isOverTarget = (result: ExportResult) => result.outputBytes > result.targetBytes;
 
 export const STARTING: ExportProgress = { state: 'encoding', progress: 0, result: null, error: null };
 

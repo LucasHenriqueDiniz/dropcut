@@ -14,13 +14,12 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
+#[cfg(windows)]
+use crate::ffmpeg::IN_THE_BACKGROUND;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 /// Rate control is an average, so a complex clip can still land over the limit.
 /// Measure and re-encode until it fits, but cap the passes — each one costs a
@@ -86,6 +85,12 @@ pub enum ExportState {
     Cancelled,
 }
 
+impl ExportState {
+    pub fn is_running(self) -> bool {
+        matches!(self, Self::Queued | Self::Encoding | Self::Adjusting)
+    }
+}
+
 #[derive(Debug, Serialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportResult {
@@ -96,6 +101,14 @@ pub struct ExportResult {
     pub target_bytes: u64,
     /// The video already fitted and went out without being encoded again.
     pub untouched: bool,
+    /// Whether it is on the clipboard, ready to be pasted.
+    pub copied: bool,
+}
+
+impl ExportResult {
+    pub fn fits(&self) -> bool {
+        self.output_bytes <= self.target_bytes
+    }
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -137,7 +150,7 @@ impl ExportProgress {
     }
 }
 
-type Report<'a> = &'a dyn Fn(ExportProgress);
+pub type Report<'a> = &'a dyn Fn(ExportProgress);
 
 struct EncodeJob {
     request: EncodeRequest,
@@ -219,23 +232,24 @@ fn plan_encode(request: &EncodeRequest, meta: &VideoMetadata) -> EncodeJob {
     }
 }
 
-/// Runs one export from start to finish, reporting to the interface. Blocks, so
-/// call it from a thread of its own.
-pub fn export(app: &AppHandle, request: EncodeRequest, meta: VideoMetadata, slot: &ExportSlot) {
-    let report = |progress: ExportProgress| {
-        let _ = app.emit(PROGRESS_EVENT, progress);
-    };
-    let duration_seconds = request.end_seconds - request.start_seconds;
-    let input_path = request.input_path.clone();
-    let outcome = run_export(&request, &meta, slot, &report);
+/// Runs one export from start to finish. Blocks, so call it from a thread of its
+/// own. How it ended is only returned, and the caller tells the interface.
+pub fn export(
+    app: &AppHandle,
+    request: &EncodeRequest,
+    meta: &VideoMetadata,
+    slot: &ExportSlot,
+    report: Report,
+) -> Result<ExportResult> {
+    let outcome = run_export(request, meta, slot, report);
 
     if let Ok(result) = &outcome {
         if let Err(error) = history::record_success(
             app,
             RecordHistoryInput {
-                input_path,
+                input_path: request.input_path.clone(),
                 output_path: result.output_path.clone(),
-                duration_seconds,
+                duration_seconds: request.end_seconds - request.start_seconds,
             },
         ) {
             log::warn!("Failed to record export history: {error}");
@@ -244,7 +258,7 @@ pub fn export(app: &AppHandle, request: EncodeRequest, meta: VideoMetadata, slot
     if let Err(error) = &outcome {
         log::warn!("Export ended without a file: {error}");
     }
-    report(ExportProgress::finished(&outcome));
+    outcome
 }
 
 fn validate(request: &EncodeRequest) -> Result<PathBuf> {
@@ -322,6 +336,7 @@ fn run_export(
         output_bytes,
         target_bytes,
         untouched,
+        copied: false,
     })
 }
 
@@ -461,7 +476,7 @@ fn run_ffmpeg(
         .stderr(Stdio::piped());
 
     #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW);
+    command.creation_flags(IN_THE_BACKGROUND);
 
     let mut child = command
         .spawn()

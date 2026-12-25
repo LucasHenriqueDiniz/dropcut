@@ -1,5 +1,7 @@
+mod batch;
 #[cfg(windows)]
 mod child_job;
+mod clipboard;
 mod commands;
 mod context_menu;
 mod errors;
@@ -7,8 +9,9 @@ mod export_queue;
 mod export_slot;
 mod ffmpeg;
 mod frame;
-mod headless;
 mod history;
+mod launch;
+mod line;
 mod log_util;
 mod output;
 mod presets;
@@ -18,14 +21,39 @@ mod store;
 mod video_encode;
 mod video_probe;
 
+use launch::{Job, Launch};
+use line::{Lead, Line};
+use std::sync::Mutex;
 use tauri::webview::WebviewWindowBuilder;
 use tauri::Manager;
 use tauri::WebviewUrl;
 
+/// The video the window should open with, handed over once.
+pub struct OpenedWith(pub Mutex<Option<String>>);
+
+/// Leads the exports of this selection, or returns nothing when another process
+/// has already taken these files.
+fn join_line(jobs: Vec<Job>) -> Option<(Line, Lead, Vec<Job>)> {
+    let line = Line::of_this_user();
+    match line.add(&jobs) {
+        Ok(mine) => line.lead_or_leave(&mine).map(|lead| (line, lead, vec![])),
+        // Nowhere to leave them, so this process does its own.
+        Err(_) => line.lead_or_leave(&[]).map(|lead| (line, lead, jobs)),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run(args: Vec<String>) {
-    let background_launch = args.iter().any(|arg| arg == "--background-compress");
-    let background_args = background_launch.then_some(args.clone());
+    let (work, opened_with) = match launch::read(&args) {
+        Launch::Window => (None, None),
+        Launch::Edit(path) => (None, Some(path)),
+        // Before anything of Tauri: for most files of a selection this is all
+        // the process does, and it takes a few milliseconds.
+        Launch::Compress(jobs) => match join_line(jobs) {
+            Some(work) => (Some(work), None),
+            None => return,
+        },
+    };
 
     tauri::Builder::default()
         .plugin(
@@ -34,14 +62,22 @@ pub fn run(args: Vec<String>) {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
-        .manage(background_launch)
-        .manage(headless::BackgroundArgs(std::sync::Mutex::new(
-            background_args.clone(),
-        )))
+        .manage(OpenedWith(Mutex::new(opened_with)))
+        .manage(batch::Batch::default())
         .manage(export_slot::ExportSlot::default())
         .setup(move |app| {
-            if background_args.is_some() {
+            if let Some((line, lead, own)) = work {
                 let handle = app.app_handle().clone();
+                // Does not wait for the window, which takes longer to appear than
+                // FFmpeg to start.
+                batch::start(
+                    handle.clone(),
+                    app.state::<batch::Batch>().inner().clone(),
+                    app.state::<export_slot::ExportSlot>().inner().clone(),
+                    line,
+                    lead,
+                    own,
+                );
 
                 std::thread::spawn(move || {
                     let progress_window = WebviewWindowBuilder::new(
@@ -81,8 +117,10 @@ pub fn run(args: Vec<String>) {
             commands::save_settings,
             commands::set_context_menu,
             commands::is_context_menu_installed,
-            commands::is_background_launch,
-            commands::start_background_compress,
+            commands::take_opened_video,
+            commands::get_batch,
+            commands::cancel_batch,
+            commands::close_batch,
             commands::cancel_export,
             commands::suggest_output_path,
             commands::load_history,
