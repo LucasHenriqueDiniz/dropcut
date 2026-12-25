@@ -105,7 +105,7 @@ export function ProgressWindow() {
 
           <div className="relative mt-5">
             <div className="mb-2 flex items-center justify-between text-xs text-white/45">
-              <span>{rounded > 0 ? t('progress.encodingFrames') : t('progress.startingFfmpeg')}</span>
+              <span>{isDone ? t('progress.finalized') : rounded > 0 ? t('progress.encodingFrames') : t('progress.startingFfmpeg')}</span>
               <span className="font-mono text-[#4fc3a1]">{rounded}%</span>
             </div>
             <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={rounded} className="h-2.5 overflow-hidden rounded-full border border-white/10 bg-white/[0.06]">
