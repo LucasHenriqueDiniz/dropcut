@@ -395,6 +395,29 @@ pub fn estimate_export(
     }
 }
 
+/// The longest clip, in seconds, that still comes out this tall. The sizes screen
+/// and the mark on the timeline show it, so nobody has to guess where to cut.
+pub fn longest_clip(target_mib: f64, height: u32, keep_audio: bool, source: SourceLimits) -> f64 {
+    const LIMIT: f64 = 12.0 * 3600.0;
+    let reaches = |seconds: f64| {
+        let plan = plan_quality(target_mib, seconds, keep_audio, source);
+        plan.fits && plan.height >= height.min(source.height)
+    };
+    let (mut low, mut high) = (0.0, LIMIT);
+    if reaches(high) {
+        return LIMIT;
+    }
+    while high - low > 0.5 {
+        let middle = (low + high) / 2.0;
+        if reaches(middle) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    low.floor()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -405,6 +428,25 @@ mod tests {
         let kbps = (plan.video_kbps + plan.audio_kbps) as f64
             + container_overhead_kbps(plan.fps, plan.audio_sample_rate);
         kbps * 1000.0 * duration / 8.0
+    }
+
+    #[test]
+    fn the_longest_clip_is_the_last_one_with_that_height() {
+        let source = SourceLimits::default();
+        for target in [10.0, 20.0, 50.0, 500.0] {
+            for height in [1080, 720, 432] {
+                let seconds = longest_clip(target, height, true, source);
+                assert!(seconds > 0.0, "{target} MiB at {height}p");
+                assert!(plan_quality(target, seconds, true, source).height >= height);
+                assert!(plan_quality(target, seconds + 2.0, true, source).height < height);
+            }
+        }
+        // A short video never comes out taller than it went in.
+        let small = SourceLimits {
+            height: 480,
+            ..source
+        };
+        assert!(longest_clip(20.0, 1080, true, small) > longest_clip(20.0, 1080, true, source));
     }
 
     /// The entire promise of the app: whatever it plans has to fit.
