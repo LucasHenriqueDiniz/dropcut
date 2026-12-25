@@ -50,12 +50,16 @@ export function ProgressDialog({ open, progress, inputSizeBytes, onCancel, onClo
   const running = isRunning(progress.state);
   useDialogFocus(panelRef, open);
 
+  // The cancel button that had the focus is gone when the export ends. Only then:
+  // the editor behind it redraws all the time while its video plays.
+  useEffect(() => {
+    if (open && !running) panelRef.current?.focus();
+  }, [open, running]);
+
   // While it runs, the only way out is the cancel button. Closing on a stray
   // click used to hide the export without stopping it.
   useEffect(() => {
     if (!open || running) return;
-    // The cancel button that had the focus is gone now.
-    panelRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
