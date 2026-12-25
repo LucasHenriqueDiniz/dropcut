@@ -42,13 +42,20 @@ Function un.RemoveContextMenu
     Goto next_entry
   tidy_type:
     ; The folders around the entries go too, when DropCut had something in them
-    ; and nobody else does. A file type that leaves pulls the next one into its
-    ; place.
+    ; and nobody else does. /ifempty looks at folders alone, so a value of another
+    ; program has to be looked for first: no value at all is what sets the error.
     StrCmp $5 1 0 next_type
+    ClearErrors
+    EnumRegValue $4 HKCU "Software\Classes\SystemFileAssociations\$1\shell" 0
+    IfErrors 0 next_type
     DeleteRegKey /ifempty HKCU "Software\Classes\SystemFileAssociations\$1\shell"
+    ClearErrors
+    EnumRegValue $4 HKCU "Software\Classes\SystemFileAssociations\$1" 0
+    IfErrors 0 next_type
     ClearErrors
     DeleteRegKey /ifempty HKCU "Software\Classes\SystemFileAssociations\$1"
     IfErrors next_type
+    ; It left, and the next file type took its place.
     IntOp $0 $0 - 1
     Goto next_type
   finished:
