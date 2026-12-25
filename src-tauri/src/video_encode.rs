@@ -26,9 +26,9 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 /// Measure and re-encode until it fits, but cap the passes — each one costs a
 /// full encode, and past this point the correction is chasing noise.
 const MAX_SIZE_PASSES: u32 = 3;
-/// How much of the start or the end can be missing for a cut to still count as the
-/// whole video. Shorter than any frame someone would cut on purpose.
-const WHOLE_CLIP_SLACK: f64 = 0.01;
+/// Rounding between the interface and here. Far less than a frame, because cutting
+/// a single one is still a cut.
+const WHOLE_CLIP_SLACK: f64 = 0.001;
 /// How far under the target a correction pass aims, so it does not need a third.
 const RETRY_UNDERSHOOT: f64 = 0.96;
 /// The first pass owns most of the bar; the rest is left for the size fix-ups so
@@ -302,6 +302,7 @@ fn run_export(
 
     let staged = StagedOutput::create(target)?;
     let untouched = already_fits(request, meta)
+        && !ffmpeg::has_hidden_start(&request.input_path, meta.video_index)
         && copy_whole(&ffmpeg, request, meta, staged.temporary(), slot, report)?;
     if !untouched {
         encode_to_size(&ffmpeg, request, meta, staged.temporary(), slot, report)?;
@@ -340,10 +341,11 @@ fn copy_whole(
         meta.video_index,
         meta.audio_index,
     );
+    // It takes a moment, and the bar must not go back if it has to be encoded.
     let phase = ProgressPhase {
         state: ExportState::Encoding,
         start: 0.0,
-        span: 100.0,
+        span: 0.0,
     };
     let copied = run_ffmpeg(
         ffmpeg,
@@ -852,6 +854,22 @@ mod real_ffmpeg_tests {
         }
         assert_eq!(probe(&sideways).height, 640);
 
+        // A player that trims without encoding leaves the cut part inside.
+        let trimmed = work.path("trimmed.mp4");
+        run(["-ss", "0.9", "-i", &clip, "-c", "copy", &trimmed]);
+        assert!(ffmpeg::has_hidden_start(&trimmed, 0));
+        assert!(!ffmpeg::has_hidden_start(&clip, 0));
+        let meta = probe(&trimmed);
+        let request_trimmed = request(
+            &trimmed,
+            &work.path("shown.mp4"),
+            10.0,
+            meta.duration_seconds,
+        );
+        let shown = run_export(&request_trimmed, &meta, &ExportSlot::default(), &|_| {})
+            .expect("the export works");
+        assert!(!shown.untouched);
+
         // One second less is a cut, and a cut is encoded.
         let request = request(&clip, &work.path("cut.mp4"), 10.0, 1.0);
         let cut = run_export(&request, &probe(&clip), &ExportSlot::default(), &|_| {})
@@ -901,8 +919,12 @@ mod real_ffmpeg_tests {
         ]);
         let meta = probe(&clip);
         assert_eq!((meta.width, meta.height), (640, 360));
+        // Copied as it is, and encoded.
         let (_, out) = export(&work, &clip, 10.0, "original");
         assert_eq!((out.width, out.height), (640, 360));
+        let (_, out) = export(&work, &clip, 10.0, "vertical");
+        assert!(out.height > out.width);
+        assert!(out.duration_seconds > 0.8, "{out:?}");
     }
 
     #[test]
@@ -980,7 +1002,7 @@ mod tests {
         };
         assert!(!with(|request| request.target = 10.0));
         assert!(!with(|request| request.start_seconds = 1.0));
-        assert!(!with(|request| request.end_seconds = 59.0));
+        assert!(!with(|request| request.end_seconds = 60.0 - 1.0 / 240.0));
         assert!(!with(|request| request.format = "vertical".to_string()));
         assert!(!with(|request| request.keep_audio = false));
 

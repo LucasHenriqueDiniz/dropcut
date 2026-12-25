@@ -184,6 +184,33 @@ fn video_filter(params: &EncodeParams) -> String {
     filters.join(",")
 }
 
+/// Whether the file begins with frames that nobody sees. Phones and players trim
+/// that way: the cut part stays inside, marked as hidden. Copying would send it
+/// along, so when this cannot be told the answer is yes.
+pub fn has_hidden_start(input: &str, video_index: u32) -> bool {
+    let Some(ffprobe) = resolve_ffprobe_path() else {
+        return true;
+    };
+    let mut command = Command::new(ffprobe);
+    command
+        .args(["-v", "error", "-select_streams", &video_index.to_string()])
+        .args(["-read_intervals", "%+#1", "-show_entries", "packet=flags"])
+        .args(["-of", "csv=p=0", input])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+
+    match command.output() {
+        // "K__" is a key frame; the second letter is a D when it is discarded.
+        Ok(output) => !String::from_utf8_lossy(&output.stdout)
+            .trim()
+            .starts_with("K_"),
+        Err(_) => true,
+    }
+}
+
 /// The same picture and sound, bit for bit, in a file that every device opens and
 /// that does not tell where it was filmed. See `build_encode_command`.
 pub fn build_copy_command(
