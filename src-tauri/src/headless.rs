@@ -73,6 +73,7 @@ fn prepare(args: &[String]) -> Result<(EncodeRequest, video_probe::VideoMetadata
         end_seconds: meta.duration_seconds,
         format: settings.default_format,
         keep_audio: settings.keep_audio_default,
+        keep_existing: true,
         input_path,
     };
     Ok((request, meta))

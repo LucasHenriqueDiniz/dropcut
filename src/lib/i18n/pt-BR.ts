@@ -165,6 +165,7 @@ export const ptBR: TranslationSchema = {
     replacesSource: 'Escolha outro nome. Salvar por cima do original destruiria o vídeo.',
     busy: 'Já existe uma exportação em andamento.',
     diskFull: 'O disco está cheio. Libere espaço e exporte de novo.',
+    folderMissing: 'A pasta onde o vídeo ia ser salvo não está mais acessível. Confira o disco ou a rede e tente de novo.',
     writeDenied: 'O Windows não deixou o DropCut salvar nessa pasta. Escolha outra.',
   },
   progress: {
