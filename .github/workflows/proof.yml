@@ -1,0 +1,32 @@
+name: Levels
+on: { push: { branches: ["proof/levels"] } }
+permissions: { contents: read }
+jobs:
+  levels:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: git lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-objects
+      - uses: actions/cache@v4
+        with: { path: .git/lfs, key: "lfs-${{ hashFiles('.lfs-objects') }}" }
+      - run: git lfs pull
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - shell: bash
+        run: |
+          mkdir -p dist out; echo '<html></html>' > dist/index.html
+          curl -sSf https://amostra.dropcut.pages.dev/clip.aa https://amostra.dropcut.pages.dev/clip.ab > raw.mp4; ls -l raw.mp4; sha256sum raw.mp4
+          f=$(git lfs ls-files -n | grep -i 'ffmpeg' | head -1); echo "$f"
+          # The recording has no sound. Any sound will do: it only has to take its share of the file.
+          "./$f" -v error -y -stream_loop 8 -i raw.mp4 -f lavfi -i anoisesrc=a=0.1:r=48000 -shortest -c:v copy -c:a aac -b:a 192k clip.mp4
+      - shell: bash
+        working-directory: src-tauri
+        run: |
+          export CLIP="$(cygpath -w "$GITHUB_WORKSPACE/clip.mp4")" LEVELS="$(cygpath -w "$GITHUB_WORKSPACE/out")"
+          cargo test levels -- --nocapture --test-threads=1
+          cd ../out; f=../$(git -C .. lfs ls-files -n | grep -i 'ffmpeg' | head -1); mkdir five
+          for i in *.mp4; do "$f" -v error -y -i $i -t 5 -an -c copy -movflags +faststart five/$i; done; ls -l . five; rm *.mp4
+      - uses: actions/upload-artifact@v4
+        with: { name: levels, path: out }
