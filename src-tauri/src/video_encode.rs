@@ -556,6 +556,36 @@ mod real_ffmpeg_tests {
         (output, result)
     }
 
+    /// The clips of the website: five seconds with the bitrate of a longer video.
+    #[test]
+    fn levels() {
+        let input = std::env::var("CLIP").expect("CLIP");
+        let folder = std::env::var("LEVELS").expect("LEVELS");
+        let meta = probe(&input);
+        for seconds in [30, 45, 60, 90, 120, 180, 300, 420, 600, 900, 1800, 3600] {
+            let output = format!("{folder}\\{seconds:04}.mp4");
+            let request = EncodeRequest {
+                input_path: input.clone(),
+                output_path: output.clone(),
+                target: 20.0 * 5.0 / f64::from(seconds),
+                start_seconds: 1.0,
+                end_seconds: 6.0,
+                format: "original".to_string(),
+                keep_audio: true,
+                keep_existing: false,
+            };
+            let done = run_export(&request, &meta, &ExportSlot::default(), &|_| {});
+            let out = probe(&output);
+            println!(
+                "LEVEL {seconds} {:?} {}x{} {}",
+                done.map(|d| d.output_bytes).ok(),
+                out.width,
+                out.height,
+                field(&output, "stream=bit_rate").replace(char::is_whitespace, " "),
+            );
+        }
+    }
+
     #[test]
     fn full_hd_stays_full_hd() {
         let work = Workspace::new("fullhd");
