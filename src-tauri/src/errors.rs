@@ -54,9 +54,7 @@ impl DropCutError {
     /// Turns a failed write into something the user can act on.
     pub fn from_write(error: &std::io::Error, path: &std::path::Path) -> Self {
         // 112 and 39 are ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL.
-        if error.kind() == std::io::ErrorKind::StorageFull
-            || (cfg!(windows) && matches!(error.raw_os_error(), Some(112 | 39)))
-        {
+        if cfg!(windows) && matches!(error.raw_os_error(), Some(112 | 39)) {
             return Self::DiskFull;
         }
         if error.kind() == std::io::ErrorKind::PermissionDenied {
