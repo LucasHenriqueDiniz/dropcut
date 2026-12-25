@@ -268,7 +268,7 @@
 .menu ul ul { min-width: 132px; }
 .one .menu figure { width: 212px; margin: 0; }
 .one .menu figure img { height: 119px; border-width: 5px; border-radius: 16px; }
-.one .menu > ul { margin: -30px 0 0 58px; }
+.one .menu > ul { margin: -30px 0 0 30px; }
 .one .menu li { min-height: 42px; }
 .one .menu li li { min-height: 36px; }
 
@@ -304,14 +304,15 @@
   .one .hatch .main { margin-top: 15px; }
   .one .falling { width: 142px; height: 98px; top: -44px; }
   .one .at-home .belt { min-height: 140px; }
-  .one .menu > ul { margin: -92px 0 0 40px; }
-  .one .menu figcaption { display: none; }
+  .one .menu figure { display: none; }
+  .one .menu > ul { margin: 0; }
   .one .report h1 { font-size: clamp(46px, 5.4vw, 80px); }
 }
 @media (max-width: 1100px) {
   .one .tools button:first-child svg { display: none; }
   .one .right-click .menu { padding-inline: 14px; font-size: 15px; }
-  .one .menu > ul { margin-left: 0; }
+  .one .menu figure { display: none; }
+  .one .menu > ul { margin: 0; }
   .one .menu .more ul { left: 50%; top: calc(100% - 4px); }
   .one .menu li { gap: 8px; padding-inline: 8px; }
   .one .pills button { padding: 0 9px; }
