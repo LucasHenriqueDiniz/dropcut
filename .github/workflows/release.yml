@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   release:
-    name: Build and publish Windows release
+    name: Build Windows release draft
     runs-on: windows-latest
 
     steps:
@@ -55,7 +55,7 @@ jobs:
       - name: Build Tauri app
         run: npm run tauri build
 
-      - name: Create GitHub release
+      - name: Create GitHub release draft
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,9 +80,12 @@ jobs:
           This build is not code-signed. If Windows SmartScreen appears, click "More info" and then "Run anyway".
           "@
 
+          # Always a draft: the installer has to be tried on a real PC before the
+          # app's update check and the website start offering it to people.
           gh release view $env:RELEASE_TAG *> $null
           if ($LASTEXITCODE -ne 0) {
             gh release create $env:RELEASE_TAG @artifactPaths `
+              --draft `
               --title "DropCut $env:RELEASE_TAG" `
               --notes $notes
           } else {

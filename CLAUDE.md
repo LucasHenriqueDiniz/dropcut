@@ -215,7 +215,8 @@ Release flow:
 1. commit and push the code for the release;
 2. ensure the `Release` workflow already exists on `master` before creating a new tag;
 3. create and push a version tag like `v0.1.0`;
-4. GitHub Actions builds the Tauri app on Windows and creates/uploads the GitHub Release assets.
+4. GitHub Actions builds the Tauri app on Windows and uploads the installers to a **draft** GitHub Release;
+5. try the draft installer on a real Windows PC, then publish the draft by hand.
 
 Important:
 
