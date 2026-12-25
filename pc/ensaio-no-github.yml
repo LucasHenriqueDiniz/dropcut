@@ -1,0 +1,56 @@
+name: Rehearse the PC test
+on:
+  push:
+    branches: ["proof/pc"]
+permissions:
+  contents: read
+  actions: read
+concurrency: { group: "pc-${{ github.run_id }}", cancel-in-progress: false }
+env:
+  APP_REF: fix/first-language
+jobs:
+  app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.APP_REF }}", path: app }
+      - shell: bash
+        working-directory: app
+        run: git lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-objects
+      - uses: actions/cache@v4
+        with: { path: app/.git/lfs, key: "lfs-capture-${{ hashFiles('app/.lfs-objects') }}" }
+      - working-directory: app
+        run: git lfs pull
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: app/src-tauri }
+      - working-directory: app
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund
+          # The released app has no debugging port. This copy opens one for the camera.
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json'));const a='--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222 --remote-allow-origins=*';fs.writeFileSync('camera.json',JSON.stringify({app:{windows:c.app.windows.map(w=>({...w,additionalBrowserArgs:a}))}}))"
+          (Get-Content src-tauri/src/lib.rs -Raw).Replace('.title("DropCut")', '.title("DropCut").additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222 --remote-allow-origins=*")') | Set-Content src-tauri/src/lib.rs
+          npm run tauri build -- --config camera.json
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: app/src-tauri/target/release/bundle/nsis/*.exe, compression-level: 0 }
+  rehearsal:
+    needs: app
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: "${{ runner.temp }}/in" }
+      - shell: powershell
+        run: |
+          $setup = (Get-ChildItem "$env:RUNNER_TEMP\in" -Filter *.exe).FullName
+          powershell -NoProfile -ExecutionPolicy Bypass -File pc\roteiro.ps1 -pasta C:\teste -instalador $setup -sha (Get-FileHash $setup).Hash -versao 0.2.2 -ensaio
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: rehearsal, path: "C:/teste/fotos" }
