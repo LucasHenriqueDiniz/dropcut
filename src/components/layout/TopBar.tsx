@@ -1,76 +1,83 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { NavLink } from 'react-router-dom';
-import { Clapperboard, HandHeart, History, Minus, Settings, SlidersHorizontal, Square, X } from 'lucide-react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { HandHeart, History, Minus, Settings, Square, Weight, X } from 'lucide-react';
 import { openExternalLink } from '../../lib/tauri';
-import { useTranslation } from '../../lib/locale';
+import { useLocale } from '../../lib/locale';
+import { useEditorSession } from '../../lib/EditorSessionProvider';
+import { useExport } from '../../lib/ExportProvider';
+import { isRunning } from '../../lib/exportProgress';
+import { formatBytes, formatSeconds } from '../../lib/format';
+import { morph } from '../../lib/morph';
 import type { TranslationKey } from '../../lib/i18n';
 
 const appWindow = getCurrentWindow();
 
 const navItems = [
-  { to: '/', labelKey: 'nav.workspace', icon: Clapperboard },
-  { to: '/presets', labelKey: 'nav.presets', icon: SlidersHorizontal },
-  { to: '/settings', labelKey: 'nav.settings', icon: Settings },
+  { to: '/sizes', labelKey: 'nav.sizes', icon: Weight },
   { to: '/history', labelKey: 'nav.history', icon: History },
-] satisfies { to: string; labelKey: TranslationKey; icon: typeof Clapperboard }[];
+  { to: '/settings', labelKey: 'nav.settings', icon: Settings },
+] satisfies { to: string; labelKey: TranslationKey; icon: typeof Weight }[];
 
-export function TopBar() {
-  const t = useTranslation();
+/** The video on the bench: what it is, how the export is going, and the way out of it. */
+function OpenVideo() {
+  const { locale, t } = useLocale();
+  const { metadata, setMetadata } = useEditorSession();
+  const { run, dismiss } = useExport();
+  const location = useLocation();
+  const navigate = useNavigate();
+  if (!metadata) return null;
+
+  const running = run !== null && isRunning(run.progress.state);
+  const facts = [
+    `${Math.min(metadata.width, metadata.height)}p`,
+    `${Math.round(metadata.fps || 0)} fps`,
+    metadata.video_codec?.toUpperCase(),
+    formatSeconds(metadata.duration_seconds),
+  ].filter(Boolean).join(', ');
+
+  const close = () => morph(() => {
+    dismiss();
+    setMetadata(null);
+    navigate('/');
+  });
 
   return (
-    <header data-tauri-drag-region className="flex h-10 shrink-0 items-center justify-between border-b border-white/10 bg-[#07080c]/85 pl-4 backdrop-blur-xl">
-      <div data-tauri-drag-region className="flex items-center gap-3">
-        <div className="grid size-6 place-items-center overflow-hidden rounded-md">
-          <img src="/icons/32x32.png" alt="" className="size-4" draggable={false} />
-        </div>
-        <div className="ml-2 flex items-center gap-1 text-xs text-slate-500">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              title={t(item.labelKey)}
-              className={({ isActive }) => `inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 transition md:px-3 md:py-1 ${isActive ? 'border border-white/10 bg-white/5 font-semibold text-white' : 'hover:bg-white/5 hover:text-slate-200'}`}
-            >
-              <item.icon size={14} className="shrink-0" />
-              <span className="hidden md:inline">{t(item.labelKey)}</span>
-            </NavLink>
-          ))}
-        </div>
-      </div>
+    <div className="file" data-tauri-drag-region>
+      {location.pathname === '/'
+        ? <span className="name" title={metadata.path} data-tauri-drag-region>{metadata.file_name}</span>
+        : <Link to="/" className="name" aria-label={t('topBar.backToVideo', { name: metadata.file_name })}>{metadata.file_name}</Link>}
+      <b data-tauri-drag-region>{running ? `${Math.round(run.progress.progress)}%` : formatBytes(metadata.size_bytes, locale)}</b>
+      <span className="facts" data-tauri-drag-region>{facts}</span>
+      {!running && <button type="button" onClick={close} aria-label={t('topBar.closeVideo')} title={t('topBar.closeVideo')}><X size={17} /></button>}
+    </div>
+  );
+}
 
-      <div className="flex h-full items-center">
-        <button
-          type="button"
-          aria-label={t('topBar.supportAria')}
-          className="mr-1 hidden h-7 items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-2.5 text-[11px] text-slate-300 transition hover:bg-white/10 hover:text-white md:inline-flex"
-          onClick={() => openExternalLink('donate').catch(console.error)}
-        >
-          <HandHeart size={13} /> {t('topBar.support')}
+export function TopBar() {
+  const { t } = useLocale();
+
+  return (
+    <header data-tauri-drag-region className="bar">
+      <Link to="/" className="logo" aria-label={t('nav.home')}>
+        <img src="/icons/128x128.png" alt="" draggable={false} />DropCut
+      </Link>
+      <OpenVideo />
+
+      <nav>
+        {navItems.map((item) => (
+          <NavLink key={item.to} to={item.to} aria-label={t(item.labelKey)} title={t(item.labelKey)}>
+            <item.icon size={19} /><span>{t(item.labelKey)}</span>
+          </NavLink>
+        ))}
+        <button type="button" aria-label={t('topBar.supportAria')} title={t('topBar.supportAria')} onClick={() => openExternalLink('donate').catch(console.error)}>
+          <HandHeart size={19} /><span>{t('topBar.support')}</span>
         </button>
-        <button
-          type="button"
-          aria-label={t('topBar.minimize')}
-          className="grid h-full w-12 place-items-center focus-visible:[outline-offset:-2px] text-slate-400 transition hover:bg-white/10 hover:text-white"
-          onClick={() => appWindow.minimize()}
-        >
-          <Minus size={15} />
-        </button>
-        <button
-          type="button"
-          aria-label={t('topBar.maximize')}
-          className="grid h-full w-12 place-items-center focus-visible:[outline-offset:-2px] text-slate-400 transition hover:bg-white/10 hover:text-white"
-          onClick={() => appWindow.toggleMaximize()}
-        >
-          <Square size={13} />
-        </button>
-        <button
-          type="button"
-          aria-label={t('topBar.close')}
-          className="grid h-full w-12 place-items-center focus-visible:[outline-offset:-2px] text-slate-400 transition hover:bg-red-500 hover:text-white"
-          onClick={() => appWindow.close()}
-        >
-          <X size={16} />
-        </button>
+      </nav>
+
+      <div className="buttons">
+        <button type="button" aria-label={t('topBar.minimize')} onClick={() => appWindow.minimize()}><Minus size={18} /></button>
+        <button type="button" aria-label={t('topBar.maximize')} onClick={() => appWindow.toggleMaximize()}><Square size={14} /></button>
+        <button type="button" className="close" aria-label={t('topBar.close')} onClick={() => appWindow.close()}><X size={19} /></button>
       </div>
     </header>
   );

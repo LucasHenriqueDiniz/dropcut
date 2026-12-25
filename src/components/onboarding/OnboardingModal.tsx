@@ -1,30 +1,18 @@
 import { useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
 import { Modal } from '../ui/Modal';
-import { Toggle } from '../ui/Toggle';
-import { Button } from '../ui/Button';
+import { Switch } from '../ui/Switch';
+import { WindowsMenu } from '../WindowsMenu';
 import { useTranslation } from '../../lib/locale';
+import { usePresets } from '../../lib/PresetProvider';
+import { useSettings } from '../../lib/SettingsProvider';
 import { setContextMenu } from '../../lib/tauri';
 import type { TranslationKey } from '../../lib/i18n';
 
-// Only the steps that have something real to show carry a screenshot.
 const steps = [
-  {
-    titleKey: 'onboarding.simpleTitle',
-    bodyKey: 'onboarding.simpleBody',
-    image: '/tour/drop-example.png',
-  },
-  {
-    titleKey: 'onboarding.contextMenuTitle',
-    bodyKey: 'onboarding.contextMenuBody',
-    image: '/tour/context-example.png',
-  },
-  {
-    titleKey: 'onboarding.nerdTitle',
-    bodyKey: 'onboarding.nerdBody',
-    image: null,
-  },
-] satisfies { titleKey: TranslationKey; bodyKey: TranslationKey; image: string | null }[];
+  { titleKey: 'onboarding.simpleTitle', bodyKey: 'onboarding.simpleBody' },
+  { titleKey: 'onboarding.contextMenuTitle', bodyKey: 'onboarding.contextMenuBody' },
+  { titleKey: 'onboarding.nerdTitle', bodyKey: 'onboarding.nerdBody' },
+] satisfies { titleKey: TranslationKey; bodyKey: TranslationKey }[];
 
 const CONTEXT_MENU_STEP = 1;
 
@@ -32,6 +20,27 @@ type Props = {
   open: boolean;
   onComplete: () => void;
 };
+
+/** What each step talks about, drawn with the pieces of the app itself. */
+function Picture({ step, hasMenu }: { step: number; hasMenu: boolean }) {
+  const { presets } = usePresets();
+  const { settings } = useSettings();
+  if (step === CONTEXT_MENU_STEP) return <WindowsMenu presets={presets} mainId={settings.menu_preset_id} on={hasMenu} />;
+  if (step === 0) {
+    return (
+      <div className="tour drop" aria-hidden>
+        <div className="pile"><img src="/bench/cat.svg" alt="" /><img src="/bench/zombie.jpg" alt="" /><img src="/bench/capybara.jpg" alt="" /></div>
+        <p><s>409 MB</s><b>20 MB</b></p>
+      </div>
+    );
+  }
+  return (
+    <div className="tour cut" aria-hidden>
+      <div className="shots">{Array.from({ length: 6 }, (_, index) => <i key={index} style={{ backgroundImage: 'url(/bench/zombie.jpg)' }} />)}</div>
+      <div className="off" /><div className="off end" /><div className="range" /><div className="grip" /><div className="grip end" />
+    </div>
+  );
+}
 
 export function OnboardingModal({ open, onComplete }: Props) {
   const t = useTranslation();
@@ -47,75 +56,25 @@ export function OnboardingModal({ open, onComplete }: Props) {
   };
 
   return (
-    <Modal open={open} label={t(step.titleKey)} className="max-w-lg">
-      {step.image ? (
-        <img
-          src={step.image}
-          alt=""
-          className="mb-5 h-44 w-full rounded-xl border border-white/10 bg-black/30 object-cover"
-          draggable={false}
-        />
-      ) : (
-        <div className="mb-5 grid size-12 place-items-center rounded-xl bg-[#4fc3a1]/12 text-[#4fc3a1]">
-          <SlidersHorizontal size={24} />
-        </div>
-      )}
+    <Modal open={open} label={t(step.titleKey)} className="wide">
+      <Picture step={stepIndex} hasMenu={wantsContextMenu} />
 
       <div aria-live="polite">
-        <p className="text-[10px] uppercase tracking-[0.14em] text-white/30">
-          {t('onboarding.stepCounter', { current: stepIndex + 1, total: steps.length })}
-        </p>
-        <h2 className="mt-1 text-xl font-semibold text-white">{t(step.titleKey)}</h2>
-        <p className="mt-2 text-sm leading-relaxed text-white/60">{t(step.bodyKey)}</p>
+        <p className="step">{t('onboarding.stepCounter', { current: stepIndex + 1, total: steps.length })}</p>
+        <h2>{t(step.titleKey)}</h2>
+        <p>{t(step.bodyKey)}</p>
       </div>
 
       {stepIndex === CONTEXT_MENU_STEP && (
-        <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.04] p-3">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-white">{t('onboarding.contextMenuToggle')}</p>
-            <Toggle label={t('onboarding.contextMenuToggle')} checked={wantsContextMenu} onChange={setWantsContextMenu} />
-          </div>
-          <p className="mt-1.5 text-[10px] text-white/35">{t('onboarding.contextMenuHint')}</p>
-        </div>
+        <Switch label={t('onboarding.contextMenuToggle')} note={t('onboarding.contextMenuHint')} checked={wantsContextMenu} onChange={setWantsContextMenu} />
       )}
 
-      <div className="mt-6 flex items-center justify-between gap-3">
-        <div className="flex gap-1.5">
-          {steps.map((item, index) => (
-            <span
-              key={item.titleKey}
-              className={`h-1 rounded-full transition-all ${index === stepIndex ? 'w-5 bg-[#4fc3a1]' : 'w-1.5 bg-white/15'}`}
-            />
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {stepIndex > 0 ? (
-            <button
-              type="button"
-              onClick={() => setStepIndex((current) => current - 1)}
-              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] text-white/60 transition hover:text-white"
-            >
-              {t('onboarding.back')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={finish}
-              className="px-3 py-2 text-[11px] text-white/40 transition hover:text-white"
-            >
-              {t('onboarding.skip')}
-            </button>
-          )}
-
-          <Button
-            type="button"
-            onClick={() => (isLastStep ? finish() : setStepIndex((current) => current + 1))}
-            className="bg-[#1d9e75] px-4 py-2 text-xs hover:bg-[#188866]"
-          >
-            {isLastStep ? t('onboarding.finish') : t('onboarding.next')}
-          </Button>
-        </div>
+      <div className="row">
+        <div className="dots" aria-hidden>{steps.map((item, index) => <i key={item.titleKey} className={index === stepIndex ? 'on' : ''} />)}</div>
+        {stepIndex > 0
+          ? <button type="button" className="second" onClick={() => setStepIndex((current) => current - 1)}>{t('onboarding.back')}</button>
+          : <button type="button" className="second" onClick={finish}>{t('onboarding.skip')}</button>}
+        <button type="button" className="main" onClick={() => (isLastStep ? finish() : setStepIndex((current) => current + 1))}>{isLastStep ? t('onboarding.finish') : t('onboarding.next')}</button>
       </div>
     </Modal>
   );

@@ -16,12 +16,14 @@
         "title": "DropCut",
         "width": 1280,
         "height": 860,
+        "minWidth": 920,
+        "minHeight": 600,
         "resizable": true,
         "fullscreen": false,
         "dragDropEnabled": true,
         "decorations": false,
         "transparent": false,
-        "backgroundColor": "#07080c",
+        "backgroundColor": "#1b1526",
         "visible": false,
         "create": false
       }

@@ -6,6 +6,7 @@ import { App } from './app/App';
 import { ProgressWindow } from './app/ProgressWindow';
 import { LocaleProvider } from './lib/LocaleProvider';
 import './styles/globals.css';
+import './styles/bench.css';
 
 const root = document.getElementById('app');
 const bootMode = (window as Window & { __DROPCUT_MODE__?: string }).__DROPCUT_MODE__;

@@ -1,12 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
-import { DEFAULT_PRESETS, migratePresets, normalizePreset, type ClipPreset, type ClipPresetId } from './presets';
+import { DEFAULT_PRESETS, bySize, migratePresets, normalizePreset, type ClipPreset, type ClipPresetId } from './presets';
 import { loadPresets as loadPresetsFromRust, savePresets as savePresetsToRust } from './tauri';
 
 type PresetContextValue = {
   presets: ClipPreset[];
   addPreset: (preset: ClipPreset) => void;
   updatePreset: (id: ClipPresetId, patch: Partial<ClipPreset>) => void;
-  togglePresetVisible: (id: ClipPresetId) => void;
   deletePreset: (id: ClipPresetId) => void;
   resetPresets: () => void;
 };
@@ -58,9 +57,8 @@ export function PresetProvider({ children }: PropsWithChildren) {
 
   const value = useMemo<PresetContextValue>(() => ({
     presets,
-    addPreset: (preset) => setPresets((current) => [...current, normalizePreset(preset)]),
-    updatePreset: (id, patch) => setPresets((current) => current.map((preset) => preset.id === id ? normalizePreset({ ...preset, ...patch }) : preset)),
-    togglePresetVisible: (id) => setPresets((current) => current.map((preset) => preset.id === id ? { ...preset, visible: !preset.visible } : preset)),
+    addPreset: (preset) => setPresets((current) => [...current, normalizePreset(preset)].sort(bySize)),
+    updatePreset: (id, patch) => setPresets((current) => current.map((preset) => preset.id === id ? normalizePreset({ ...preset, ...patch }) : preset).sort(bySize)),
     deletePreset: (id) => setPresets((current) => current.filter((preset) => preset.id !== id || !preset.id.startsWith('custom-'))),
     resetPresets: () => setPresets(DEFAULT_PRESETS),
   }), [presets]);

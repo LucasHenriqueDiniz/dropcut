@@ -51,13 +51,27 @@ export const estimateExport = (
   targetMib: number,
   durationSeconds: number,
   keepAudio: boolean,
-  source: Pick<VideoMetadata, 'width' | 'height' | 'fps' | 'has_audio'>,
+  source: Picture,
   format: OutputFormat,
 ) =>
   invoke<EncodeEstimate>('estimate_export', {
     targetMib,
     durationSeconds,
     // A silent clip has no sound to lose, so it must not raise the mute warning.
+    keepAudio: keepAudio && source.has_audio,
+    sourceWidth: source.width,
+    sourceHeight: source.height,
+    sourceFps: source.fps,
+    format,
+  });
+
+type Picture = Pick<VideoMetadata, 'width' | 'height' | 'fps' | 'has_audio'>;
+
+/** How many seconds fit in this size and still come out with each of these heights. */
+export const longestClips = (targetMib: number, heights: number[], keepAudio: boolean, source: Picture, format: OutputFormat) =>
+  invoke<number[]>('longest_clips', {
+    targetMib,
+    heights,
     keepAudio: keepAudio && source.has_audio,
     sourceWidth: source.width,
     sourceHeight: source.height,
@@ -98,6 +112,12 @@ export const savePresets = (presets: ClipPreset[]) => invoke<void>('save_presets
 export const setContextMenu = (enabled: boolean) => invoke<boolean>('set_context_menu', { enabled });
 export const isContextMenuInstalled = () => invoke<boolean>('is_context_menu_installed');
 export const openExportFolder = (outputPath: string) => invoke<void>('open_export_folder', { outputPath });
+/** Puts a finished video on the clipboard again, ready for Ctrl+V. */
+export const copyExport = (outputPath: string) => invoke<void>('copy_export', { outputPath });
+/** Resolves to the path of a small picture of a finished video. */
+export const exportPicture = (outputPath: string) => invoke<string>('export_picture', { outputPath });
+export type Health = Record<'ffmpeg' | 'ffprobe', { found: boolean }>;
+export const checkHealth = () => invoke<Health>('check_health');
 export const loadHistory = () => invoke<HistoryEntry[]>('load_history');
 export const clearHistory = () => invoke<void>('clear_history');
 export const openExternalLink = (kind: 'donate' | 'github' | 'releases') => invoke<void>('open_external_link', { kind });

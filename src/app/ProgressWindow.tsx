@@ -4,7 +4,7 @@ import { CheckCircle2, Clapperboard, FolderOpen, Loader2, Square, TriangleAlert,
 import { cancelBatch, closeBatch, getBatch, listenToBatch, openExportFolder } from '../lib/tauri';
 import { errorText, isOverTarget, isRunning, type Batch, type BatchItem } from '../lib/exportProgress';
 import { formatBytes } from '../lib/format';
-import { useTranslation } from '../lib/locale';
+import { useLocale } from '../lib/locale';
 
 /** Enough to read that the file is on the clipboard. A problem stays open. */
 const CLOSE_AFTER_MS = 5000;
@@ -19,7 +19,7 @@ export function ProgressWindow() {
   const [isCancelling, setIsCancelling] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const shown = useRef(false);
-  const t = useTranslation();
+  const { locale, t } = useLocale();
 
   useEffect(() => {
     const update = (batch: Batch) => {
@@ -76,17 +76,17 @@ export function ProgressWindow() {
           : result?.untouched
             ? t('progress.untouchedTitle')
             : result
-              ? `${formatBytes(item.inputBytes)} → ${formatBytes(result.outputBytes)}`
+              ? `${formatBytes(item.inputBytes, locale)} → ${formatBytes(result.outputBytes, locale)}`
               : t('progress.exportComplete');
 
   const problemText = problem
     ? problem.progress.error
       ? errorText(t, problem.progress.error)
       : problem.progress.result
-        ? t('progress.overTarget', { size: formatBytes(problem.progress.result.outputBytes), target: formatBytes(problem.progress.result.targetBytes) })
+        ? t('progress.overTarget', { size: formatBytes(problem.progress.result.outputBytes, locale), target: formatBytes(problem.progress.result.targetBytes, locale) })
         : ''
     : '';
-  const untouched = !isMany && result?.untouched ? `${t('progress.untouched', { target: formatBytes(result.targetBytes) })} ` : '';
+  const untouched = !isMany && result?.untouched ? `${t('progress.untouched', { target: formatBytes(result.targetBytes, locale) })} ` : '';
   const detail = problem
     ? isMany ? `${problem.name}: ${problemText}` : problemText
     : isFinished
