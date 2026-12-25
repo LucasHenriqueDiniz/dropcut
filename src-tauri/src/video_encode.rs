@@ -30,7 +30,10 @@ const RETRY_UNDERSHOOT: f64 = 0.96;
 /// progress never jumps backwards when a correction is needed.
 const FIRST_PASS_PROGRESS_SPAN: f32 = 85.0;
 
+<<<<<<< HEAD
 pub const PROGRESS_EVENT: &str = "encode-progress";
+=======
+>>>>>>> origin/master
 const X264: &str = "libx264";
 const NVENC: &str = "h264_nvenc";
 
@@ -139,10 +142,17 @@ struct EncodeJob {
 }
 
 impl EncodeJob {
+<<<<<<< HEAD
     fn params(&self, output: &Path) -> EncodeParams {
         EncodeParams {
             input_path: self.request.input_path.clone(),
             output_path: output.to_string_lossy().to_string(),
+=======
+    fn params(&self) -> EncodeParams {
+        EncodeParams {
+            input_path: self.request.input_path.clone(),
+            output_path: self.output_path.clone(),
+>>>>>>> origin/master
             start_seconds: self.request.start_seconds,
             end_seconds: self.request.end_seconds,
             bitrate_kbps: self.plan.video_kbps,
@@ -160,6 +170,29 @@ impl EncodeJob {
     }
 }
 
+<<<<<<< HEAD
+=======
+pub fn emit_encode_progress(app: &AppHandle, status: impl Into<String>, progress: f32) {
+    emit_encode_stage(app, "", status, progress);
+}
+
+pub fn emit_encode_stage(
+    app: &AppHandle,
+    stage: impl Into<String>,
+    status: impl Into<String>,
+    progress: f32,
+) {
+    let _ = app.emit(
+        "encode-progress",
+        EncodeProgress {
+            status: status.into(),
+            progress,
+            stage: stage.into(),
+        },
+    );
+}
+
+>>>>>>> origin/master
 fn resolve_video_encoder(hint: EncoderHint) -> String {
     if hint == EncoderHint::Gpu && ffmpeg::nvenc_works() {
         return NVENC.to_string();
@@ -167,6 +200,32 @@ fn resolve_video_encoder(hint: EncoderHint) -> String {
     // NVENC needs far more bits than x264 to look the same, so a tight budget
     // always goes to the CPU even when a GPU is sitting right there.
     X264.to_string()
+<<<<<<< HEAD
+=======
+}
+
+fn get_unique_output_path(input_path: &str, prefix: &str) -> PathBuf {
+    let path = Path::new(input_path);
+    let folder = path.parent().unwrap_or_else(|| Path::new("."));
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("output");
+
+    let mut counter = 1;
+    loop {
+        let filename = if counter == 1 {
+            format!("{}_{}.mp4", prefix, stem)
+        } else {
+            format!("{}_{}_{}.mp4", prefix, stem, counter)
+        };
+        let full_path = folder.join(filename);
+        if !full_path.exists() {
+            return full_path;
+        }
+        counter += 1;
+    }
+>>>>>>> origin/master
 }
 
 /// Turns a request into concrete encoder settings. Shared by the windowed and
@@ -181,6 +240,16 @@ fn plan_encode(request: &EncodeRequest, meta: &VideoMetadata) -> EncodeJob {
     // A silent source has no track to pay for; its share goes to the picture.
     let keep_audio = request.keep_audio && meta.has_audio;
     let plan = quality::plan_quality(target_mib, duration, keep_audio, source);
+<<<<<<< HEAD
+=======
+
+    let prefix = format!("{}mb", target_mib.round() as u64);
+    let output_path = request
+        .output_path
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| get_unique_output_path(&request.input_path, &prefix));
+>>>>>>> origin/master
 
     EncodeJob {
         frame: shape.size_for(plan.height),
@@ -257,6 +326,7 @@ fn corrected_bitrate(current_kbps: i32, actual_bytes: u64, target_bytes: u64) ->
     (corrected < current_kbps).then_some(corrected)
 }
 
+<<<<<<< HEAD
 fn run_export(
     request: &EncodeRequest,
     meta: &VideoMetadata,
@@ -287,6 +357,32 @@ fn run_export(
             log::warn!("NVENC failed, falling back to x264: {error}");
             params.encoder = X264.to_string();
             run_ffmpeg(&ffmpeg, &params, slot, report, first_pass)?;
+=======
+fn execute_ffmpeg_pipeline(app: &AppHandle, job: EncodeJob) -> Result<()> {
+    let ffmpeg =
+        ffmpeg::resolve_ffmpeg_path().ok_or(crate::errors::DropCutError::FfmpegNotFound)?;
+    let mut params = job.params();
+    let request = job.request;
+    let output_path = job.output_path;
+
+    let first_pass = ProgressPhase {
+        stage: "encoding",
+        start: 0.0,
+        span: FIRST_PASS_PROGRESS_SPAN,
+    };
+    let result = run_ffmpeg(app, &ffmpeg, &params, job.control.as_ref(), first_pass);
+    let cancelled = job
+        .control
+        .as_ref()
+        .is_some_and(|control| control.cancel_requested.load(Ordering::Relaxed));
+    match result {
+        // The card can still refuse: a recorder may hold its last session, or the
+        // driver may be too old. The CPU always works.
+        Err(error) if params.encoder == NVENC && !cancelled => {
+            log::warn!("NVENC failed, falling back to x264: {error}");
+            params.encoder = X264.to_string();
+            run_ffmpeg(app, &ffmpeg, &params, job.control.as_ref(), first_pass)?;
+>>>>>>> origin/master
         }
         other => other?,
     }
@@ -508,6 +604,7 @@ mod real_ffmpeg_tests {
         String::from_utf8_lossy(&output.stdout).trim().to_string()
     }
 
+<<<<<<< HEAD
     fn request(input: &str, output: &str, target: f64, seconds: f64) -> EncodeRequest {
         EncodeRequest {
             input_path: input.to_string(),
@@ -521,24 +618,40 @@ mod real_ffmpeg_tests {
     }
 
     /// A whole export, exactly as the app runs it.
+=======
+    /// The first pass, exactly as the app plans it.
+>>>>>>> origin/master
     fn export(work: &Workspace, input: &str, target: f64, format: &str) -> (String, VideoMetadata) {
         let meta = probe(input);
         let output = work.path("out.mp4");
         let request = EncodeRequest {
             input_path: input.to_string(),
+<<<<<<< HEAD
             output_path: output.clone(),
+=======
+            output_path: Some(output.clone()),
+>>>>>>> origin/master
             target,
             start_seconds: 0.0,
             end_seconds: meta.duration_seconds,
             format: format.to_string(),
             keep_audio: true,
         };
+<<<<<<< HEAD
         let exported =
             run_export(&request, &meta, &ExportSlot::default(), &|_| {}).expect("the export works");
         assert_eq!(exported.output_path, output);
         assert!(
             exported.output_bytes <= exported.target_bytes,
             "{exported:?} is over the target"
+=======
+        let args = ffmpeg::build_encode_command(&plan_encode(&request, &meta, None).params());
+        run(args.iter().map(String::as_str));
+        let size = file_size(&output).expect("output exists");
+        assert!(
+            size as f64 <= target * 1024.0 * 1024.0,
+            "{size} B is over {target} MiB"
+>>>>>>> origin/master
         );
         let result = probe(&output);
         (output, result)
@@ -557,6 +670,7 @@ mod real_ffmpeg_tests {
     }
 
     #[test]
+<<<<<<< HEAD
     fn a_file_named_like_an_error_is_still_a_success() {
         let work = Workspace::new("name");
         let clip = work.clip(
@@ -626,17 +740,17 @@ mod real_ffmpeg_tests {
         assert_eq!(left, ["clip.mp4"]);
     }
 
-    /// 1 MiB for ten minutes of noise cannot be done. The file may be larger,
+    /// 100 KB for five minutes of noise cannot be done. The file may be larger,
     /// but the result has to admit it.
     #[test]
     fn an_impossible_target_is_reported() {
         let work = Workspace::new("impossible");
         let clip = work.clip(
             "noise.mp4",
-            "-f lavfi -i nullsrc=s=320x180:r=15:d=600,geq=random(1)*255:128:128 -c:v libx264 -preset ultrafast -crf 40 -pix_fmt yuv420p",
+            "-f lavfi -i nullsrc=s=320x180:r=15:d=300,geq=random(1)*255:128:128 -c:v libx264 -preset ultrafast -crf 40 -pix_fmt yuv420p",
         );
         let exported = run_export(
-            &request(&clip, &work.path("out.mp4"), 1.0, 600.0),
+            &request(&clip, &work.path("out.mp4"), 0.1, 300.0),
             &probe(&clip),
             &ExportSlot::default(),
             &|_| {},
@@ -649,6 +763,8 @@ mod real_ffmpeg_tests {
     }
 
     #[test]
+=======
+>>>>>>> origin/master
     fn aspect_buttons_change_the_aspect() {
         let work = Workspace::new("aspect");
         let clip = work.clip(

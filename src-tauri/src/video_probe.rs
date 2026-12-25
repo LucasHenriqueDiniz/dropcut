@@ -190,7 +190,15 @@ pub async fn probe_video(input_path: &str) -> Result<VideoMetadata> {
         .streams
         .iter()
         .find(|s| s.is("video") && s.disposition.attached_pic == 0)
+<<<<<<< HEAD
         .ok_or(DropCutError::NoVideoStream)?;
+=======
+        .ok_or_else(|| {
+            DropCutError::Message(
+                "Unsupported file. The selected file does not contain a video stream.".to_string(),
+            )
+        })?;
+>>>>>>> origin/master
     let audio_stream = parsed.streams.iter().find(|s| s.is("audio"));
 
     let known_duration = parsed
@@ -292,7 +300,13 @@ async fn measure_duration(ffprobe: &Path, input_path: &str, video_index: u32) ->
         .filter_map(|line| line.trim_end_matches(',').trim().parse::<f64>().ok())
         .fold(0.0, f64::max);
     if last <= 0.0 {
+<<<<<<< HEAD
         return Err(DropCutError::UnknownDuration);
+=======
+        return Err(DropCutError::Message(
+            "Could not find out how long this video is.".to_string(),
+        ));
+>>>>>>> origin/master
     }
     Ok(last)
 }
