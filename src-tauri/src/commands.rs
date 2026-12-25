@@ -3,11 +3,7 @@ use crate::errors::DropCutError;
 use crate::export_slot::ExportSlot;
 use crate::ffmpeg;
 use crate::frame::FrameShape;
-<<<<<<< HEAD
 use crate::headless::BackgroundArgs;
-=======
-use crate::headless::{BackgroundArgs, BackgroundState};
->>>>>>> origin/master
 use crate::history::HistoryEntry;
 use crate::log_util::emit_log;
 use crate::output;
