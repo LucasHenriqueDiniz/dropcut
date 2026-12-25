@@ -39,6 +39,8 @@ export function Track({ duration, fps, start, end, currentTime, isPlaying, thumb
   const safeDuration = duration || 1;
   const minGap = Math.min(0.5, safeDuration);
   const rangeLength = Math.max(end - start, minGap);
+  /** Nothing cut yet, so there is no piece to move along the video. */
+  const isWhole = start <= 0 && end >= safeDuration;
   const startPct = (start / safeDuration) * 100;
   const endPct = (end / safeDuration) * 100;
   const displayTime = scrubTime ?? currentTime;
@@ -199,7 +201,7 @@ export function Track({ duration, fps, start, end, currentTime, isPlaying, thumb
         {sharp && sharp.until < safeDuration && (
           <div className="flag" style={{ left: `${(sharp.until / safeDuration) * 100}%` }}><span>{t('timeline.sharpUntil', { height: sharp.height })}</span></div>
         )}
-        <div className="range" style={{ left: `${startPct}%`, right: `${100 - endPct}%` }} onPointerDown={(event) => beginDrag(event, 'range')} />
+        <div className={`range ${isWhole ? 'whole' : ''}`} style={{ left: `${startPct}%`, right: `${100 - endPct}%` }} onPointerDown={(event) => beginDrag(event, isWhole ? 'playhead' : 'range')} />
         <div className="grip" style={{ left: `${startPct}%` }} {...sliderProps('start', t('timeline.startAria'), start)} onPointerDown={(event) => beginDrag(event, 'start')} />
         <div ref={playheadRef} className="needle" style={{ left: `${currentPct}%` }} {...sliderProps('playhead', t('timeline.positionAria'), displayTime)} />
         <div className="grip end" style={{ left: `${endPct}%` }} {...sliderProps('end', t('timeline.endAria'), end)} onPointerDown={(event) => beginDrag(event, 'end')} />

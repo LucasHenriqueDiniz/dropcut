@@ -46,7 +46,7 @@ export const bySize = (a: ClipPreset, b: ClipPreset) => a.targetMiB - b.targetMi
 export function discordLimit(targetMiB: number): 'any' | 'basic' | 'nitro' | 'nobody' {
   if (targetMiB <= 20) return 'any';
   if (targetMiB <= 50) return 'basic';
-  return targetMiB <= 500 ? 'nitro' : 'nobody';
+  return targetMiB <= 1024 ? 'nitro' : 'nobody';
 }
 
 const WHO: Record<ReturnType<typeof discordLimit>, TranslationKey> = { any: 'sizes.whoAny', basic: 'sizes.whoBasic', nitro: 'sizes.whoNitro', nobody: 'sizes.whoNobody' };

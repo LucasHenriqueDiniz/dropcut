@@ -190,6 +190,7 @@ body { overflow: hidden; background: var(--bg); color: var(--text); font: 550 16
 .off.end { border-radius: 0 16px 16px 0; }
 .range { position: absolute; inset-block: -5px; border: solid var(--sunny); border-width: 6px 0; cursor: grab; }
 .range:active { cursor: grabbing; }
+.range.whole { cursor: pointer; }
 .grip { position: absolute; z-index: 1; inset-block: -5px; width: 20px; margin-left: -20px; border-radius: 12px 0 0 12px; background: var(--sunny) linear-gradient(var(--ink), var(--ink)) center / 4px 28px no-repeat; cursor: ew-resize; }
 .grip.end { margin-left: 0; border-radius: 0 12px 12px 0; }
 .grip::before { content: ''; position: absolute; inset: 0 -2px 0 -12px; }
@@ -460,8 +461,9 @@ body { overflow: hidden; background: var(--bg); color: var(--text); font: 550 16
   .home .say p { margin: 12px 0 18px; font-size: 20px; }
 }
 
-::view-transition-group(*) { animation-duration: 0.32s; animation-timing-function: cubic-bezier(0.3, 1, 0.4, 1); }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.2s; }
+/* Short: the engine ignores the mouse for as long as this lasts. */
+::view-transition-group(*) { animation-duration: 0.25s; animation-timing-function: cubic-bezier(0.3, 1, 0.4, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.16s; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
