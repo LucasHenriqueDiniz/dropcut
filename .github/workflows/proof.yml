@@ -1,0 +1,29 @@
+name: Back to 0.2.3
+on:
+  push:
+    branches: ["proof/back"]
+permissions: { contents: read, actions: read }
+jobs:
+  back:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: "${{ runner.temp }}/in", run-id: "51842190087", github-token: "${{ github.token }}" }
+      - shell: pwsh
+        run: |
+          function Menu { Get-ChildItem 'HKCU:\Software\Classes\SystemFileAssociations\.mp4\shell' -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.PSChildName) = $($_.GetValue(''))$($_.GetValue('MUIVerb'))" } }
+          function Use { $p = Start-Process "$env:LOCALAPPDATA\DropCut\dropcut.exe" -PassThru; Start-Sleep 12; "  open: $(-not $p.HasExited), version $((Get-Item "$env:LOCALAPPDATA\DropCut\dropcut.exe").VersionInfo.FileVersion)"; $p.CloseMainWindow() | Out-Null; Start-Sleep 4; if (-not $p.HasExited) { "FAIL it did not close"; $script:bad = 1; $p.Kill() } }
+          $old = "$env:RUNNER_TEMP\old.exe"; Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/download/v0.2.3/DropCut-setup.exe -OutFile $old
+          $dir = "$env:APPDATA\com.dropcut.desktop"; $file = "$dir\settings.json"; $bad = 0
+          Start-Process "$env:RUNNER_TEMP\in\DropCut-setup.exe" -ArgumentList "/S" -Wait; "0.3.0:"; Use
+          (Get-Content $file -Raw) -replace '"locale":\s*"[^"]*"', '"locale":"es"' | Set-Content $file -NoNewline
+          $ff = "$env:LOCALAPPDATA\DropCut\ffmpeg.exe"; & $ff -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=1280x720:r=30:d=12" -c:v libx264 -preset ultrafast -b:v 40M -minrate 40M -maxrate 40M -bufsize 40M -x264-params nal-hrd=cbr -pix_fmt yuv420p "$env:RUNNER_TEMP\um.mp4"
+          $p = Start-Process "$env:LOCALAPPDATA\DropCut\dropcut.exe" -ArgumentList "`"$env:RUNNER_TEMP\um.mp4`"" -PassThru; $p.WaitForExit(120000) | Out-Null; Get-ChildItem $env:RUNNER_TEMP -Filter "*um*.mp4" | ForEach-Object { "  $($_.Name) $($_.Length)" }
+          Menu; Get-ChildItem $dir | ForEach-Object { "  $($_.Name) $($_.Length)" }; $before = Get-Content $file -Raw; $before
+          Start-Process $old -ArgumentList "/S" -Wait; "back to 0.2.3:"; Use; $now = Menu; $now; $after = Get-Content $file -Raw; $after; Get-ChildItem $dir | ForEach-Object { "  $($_.Name) $($_.Length)" }
+          if (@($now).Count -ne 4) { "FAIL the menu of 0.2.3 has $(@($now).Count) lines"; $bad = 1 }
+          if ($after -notmatch '"locale":\s*"es"') { "FAIL the settings were lost"; $bad = 1 }
+          Start-Process "$env:RUNNER_TEMP\in\DropCut-setup.exe" -ArgumentList "/S" -Wait; "0.3.0 again:"; Use; $now = Menu; $now; if (@($now).Count -ne 2) { "FAIL the new menu"; $bad = 1 }
+          exit $bad
