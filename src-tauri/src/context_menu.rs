@@ -69,12 +69,7 @@ fn shown(label: &str) -> String {
 ///
 /// Explorer orders them by key, so the numbers in the keys are the order. The
 /// start of the two outer keys is the one the uninstaller of every version knows.
-fn menu_entries(
-    presets: &[ClipPreset],
-    main_id: &str,
-    locale: &str,
-    exe: &str,
-) -> Vec<MenuEntry> {
+fn menu_entries(presets: &[ClipPreset], main_id: &str, locale: &str, exe: &str) -> Vec<MenuEntry> {
     let words = words(locale);
     let Some(main) = presets::main_preset(presets, main_id) else {
         return Vec::new();
