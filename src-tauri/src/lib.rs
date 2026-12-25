@@ -31,7 +31,6 @@ pub fn run(args: Vec<String>) {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
         .manage(background_launch)
         .manage(headless::BackgroundArgs(std::sync::Mutex::new(
             background_args.clone(),
@@ -87,8 +86,7 @@ pub fn run(args: Vec<String>) {
             commands::clear_history,
             commands::check_health,
             commands::open_export_folder,
-            commands::open_external_link,
-            commands::get_file_size
+            commands::open_external_link
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

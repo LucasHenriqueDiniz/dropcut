@@ -1,0 +1,17 @@
+DropCut runs FFmpeg to read, cut and compress video. ffmpeg.exe and ffprobe.exe,
+in the folder of this app, are separate programs made by the FFmpeg developers.
+They are shipped exactly as published and DropCut does not modify them.
+
+Build:        8.1.1-essentials_build, by Gyan Doshi (https://www.gyan.dev/ffmpeg/builds/)
+Download:     https://github.com/GyanD/codexffmpeg/releases/tag/8.1.1
+Source code:  https://github.com/FFmpeg/FFmpeg/commit/239f2c733d
+Project:      https://ffmpeg.org
+
+ffmpeg.exe    SHA-256 228d7a8556258de907fdb55f36850078ebc7680b84ec30d84ea02e99bec1d1eb
+ffprobe.exe   SHA-256 0fde260f5abd35c9cafd96f594cc76365a780c1b73a90e35b6a3409ea1db1bf0
+
+This build includes GPL parts, such as x264 and x265, so the whole of it is under
+the GNU General Public License, version 3. The full text is in GPL-3.0.txt, next
+to this file. "ffmpeg -version" lists every library inside it.
+
+FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
