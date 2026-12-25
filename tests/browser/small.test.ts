@@ -88,6 +88,11 @@ test('it shows itself, tells how far it is and can be stopped', async () => {
   await page.getByRole('button', { name: 'Cancel' }).click();
   assert.equal(await wasAsked('cancel_batch'), 1);
   assert.equal(await page.getByRole('button', { name: 'Cancel' }).isDisabled(), true);
+  // The mouse is still on the button, and that does not hold the window.
+  await tell(page, [item('zombie', 'cancelled')]);
+  await page.mouse.move(452, 30);
+  await page.clock.runFor(2000);
+  assert.equal(await wasAsked('plugin:window|close'), 1);
   assert.deepEqual(problems, []);
 });
 

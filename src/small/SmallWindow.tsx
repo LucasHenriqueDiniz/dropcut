@@ -200,8 +200,10 @@ export function SmallWindow() {
   const hasPrize = hasEnded && ready.length > 0;
 
   useEffect(() => {
-    if (isWorking || bad.length > 0 || isHovered || isDragging) return;
-    const timer = window.setTimeout(() => void close(), phase === 'cancelled' ? CLOSE_CANCELLED_AFTER_MS : CLOSE_AFTER_MS);
+    const isCancelled = phase === 'cancelled';
+    // Whoever cancelled has the mouse on the button, and wants it gone.
+    if (isWorking || bad.length > 0 || (isHovered && !isCancelled) || isDragging) return;
+    const timer = window.setTimeout(() => void close(), isCancelled ? CLOSE_CANCELLED_AFTER_MS : CLOSE_AFTER_MS);
     return () => window.clearTimeout(timer);
   }, [bad.length, close, isDragging, isHovered, isWorking, phase]);
 

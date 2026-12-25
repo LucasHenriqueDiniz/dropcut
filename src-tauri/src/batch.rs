@@ -145,6 +145,8 @@ impl Batch {
             .items
             .iter()
             .filter_map(|item| item.progress.result.as_ref())
+            // One that came out too big is of no use in the chat.
+            .filter(|result| result.fits())
             .map(|result| PathBuf::from(&result.output_path))
             .collect()
     }
