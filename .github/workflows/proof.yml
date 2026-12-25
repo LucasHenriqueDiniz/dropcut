@@ -1,0 +1,41 @@
+name: Draft proof
+on:
+  push:
+    branches: ["proof/draft"]
+# Write is what it takes to see a release that is still a draft. Nothing is written.
+permissions:
+  contents: write
+concurrency: { group: draft-proof, cancel-in-progress: true }
+env: { GH_TOKEN: "${{ github.token }}", VERSION: 0.2.3 }
+jobs:
+  compare:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: mkdir -p "$RUNNER_TEMP/in" && gh release download "v$VERSION" -R LucasHenriqueDiniz/dropcut -p DropCut-setup.exe -D "$RUNNER_TEMP/in" && sha256sum "$RUNNER_TEMP/in/DropCut-setup.exe"
+      - shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          $old = "$env:RUNNER_TEMP\old.exe"; Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/download/v0.2.2/DropCut-setup.exe -OutFile $old
+          pwsh -NoProfile -File ./win/measure.ps1 $old before-${{ matrix.os }} -uninstall
+          "=================================================="
+          pwsh -NoProfile -File ./win/measure.ps1 "$env:RUNNER_TEMP\in\DropCut-setup.exe" after-${{ matrix.os }}
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "compare-${{ matrix.os }}", path: "${{ runner.temp }}/out", compression-level: 1 }
+  formats:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: mkdir -p "$RUNNER_TEMP/in" && gh release download "v$VERSION" -R LucasHenriqueDiniz/dropcut -p DropCut-setup.exe -D "$RUNNER_TEMP/in" && sha256sum "$RUNNER_TEMP/in/DropCut-setup.exe"
+      - shell: pwsh
+        run: |
+          $old = "$env:RUNNER_TEMP\old.exe"; Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/download/v0.2.2/DropCut-setup.exe -OutFile $old
+          pwsh -NoProfile -File ./win/formats.ps1 $old "$env:RUNNER_TEMP\in\DropCut-setup.exe"
+          exit $LASTEXITCODE
