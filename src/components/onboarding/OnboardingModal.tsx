@@ -47,7 +47,7 @@ export function OnboardingModal({ open, onComplete }: Props) {
   };
 
   return (
-    <Modal open={open} className="max-w-lg">
+    <Modal open={open} label={t(step.titleKey)} className="max-w-lg">
       {step.image ? (
         <img
           src={step.image}
@@ -61,17 +61,19 @@ export function OnboardingModal({ open, onComplete }: Props) {
         </div>
       )}
 
-      <p className="text-[10px] uppercase tracking-[0.14em] text-white/30">
-        {t('onboarding.stepCounter', { current: stepIndex + 1, total: steps.length })}
-      </p>
-      <h2 className="mt-1 text-xl font-semibold text-white">{t(step.titleKey)}</h2>
-      <p className="mt-2 text-sm leading-relaxed text-white/60">{t(step.bodyKey)}</p>
+      <div aria-live="polite">
+        <p className="text-[10px] uppercase tracking-[0.14em] text-white/30">
+          {t('onboarding.stepCounter', { current: stepIndex + 1, total: steps.length })}
+        </p>
+        <h2 className="mt-1 text-xl font-semibold text-white">{t(step.titleKey)}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-white/60">{t(step.bodyKey)}</p>
+      </div>
 
       {stepIndex === CONTEXT_MENU_STEP && (
         <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.04] p-3">
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs text-white">{t('onboarding.contextMenuToggle')}</p>
-            <Toggle checked={wantsContextMenu} onChange={setWantsContextMenu} />
+            <Toggle label={t('onboarding.contextMenuToggle')} checked={wantsContextMenu} onChange={setWantsContextMenu} />
           </div>
           <p className="mt-1.5 text-[10px] text-white/35">{t('onboarding.contextMenuHint')}</p>
         </div>

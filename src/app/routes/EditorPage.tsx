@@ -236,7 +236,8 @@ export function EditorPage() {
     if (!video || !Number.isFinite(time)) return;
 
     const nextTime = Math.min(Math.max(time, 0), metadata?.duration_seconds ?? time);
-    if (Math.abs(video.currentTime - nextTime) < 0.03) return;
+    // Less than any frame lasts, so a step of one frame is never skipped.
+    if (Math.abs(video.currentTime - nextTime) < 0.001) return;
 
     try {
       video.currentTime = nextTime;
@@ -261,7 +262,7 @@ export function EditorPage() {
       if (!latestVideo) return;
 
       const nextTime = Math.min(Math.max(previewSeekRef.current.time, 0), metadata?.duration_seconds ?? previewSeekRef.current.time);
-      if (Math.abs(latestVideo.currentTime - nextTime) < 0.05) return;
+      if (Math.abs(latestVideo.currentTime - nextTime) < 0.001) return;
 
       try {
         latestVideo.currentTime = nextTime;
@@ -542,6 +543,7 @@ export function EditorPage() {
             <div>
               <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-white/30">{t('editor.targetSize')}</p>
               <Select
+                label={t('editor.targetSize')}
                 value={selectedPreset?.id ?? ''}
                 options={visiblePresetOptions}
                 className="mb-2"
@@ -565,9 +567,9 @@ export function EditorPage() {
                 </div>
               )}
 
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <div role="group" aria-label={t('editor.aspectRatio')} className="mt-2 flex flex-wrap gap-1.5">
                 {formatModes.map((mode) => (
-                  <button key={mode.id} type="button" onClick={() => setFormat(mode.id as OutputFormat)} className={`rounded-full border px-2.5 py-1 text-[10px] transition ${format === mode.id ? 'border-[#1d9e75] bg-[#4fc3a1]/15 text-[#4fc3a1]' : 'border-white/10 bg-white/[0.06] text-white/50 hover:text-white'}`}>
+                  <button key={mode.id} type="button" aria-pressed={format === mode.id} onClick={() => setFormat(mode.id as OutputFormat)} className={`rounded-full border px-2.5 py-1 text-[10px] transition ${format === mode.id ? 'border-[#1d9e75] bg-[#4fc3a1]/15 text-[#4fc3a1]' : 'border-white/10 bg-white/[0.06] text-white/50 hover:text-white'}`}>
                     {mode.title}
                   </button>
                 ))}
@@ -577,7 +579,7 @@ export function EditorPage() {
             <div className="mt-auto flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <div><p className="text-[11px] text-white">{t('editor.keepAudio')}</p><p className="text-[10px] text-white/35">{t('editor.keepAudioSubtitle')}</p></div>
-                <Toggle checked={settings?.keep_audio_default ?? true} onChange={(keep_audio_default) => setSettings((current) => current ? { ...current, keep_audio_default } : current)} />
+                <Toggle label={t('editor.keepAudio')} checked={settings?.keep_audio_default ?? true} onChange={(keep_audio_default) => setSettings((current) => current ? { ...current, keep_audio_default } : current)} />
               </div>
               <ExportPanel label={selectedPreset?.label ?? t('editor.presetFallback')} disabled={!metadata || !selectedPreset} onExport={() => selectedPreset && void handleExport(selectedPreset.targetMiB)} />
               {metadata && lastSuccessfulOutputPath && (
@@ -605,7 +607,7 @@ export function EditorPage() {
         {(isProbing || errorMessage) && (
           <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-4">
             {errorMessage ? (
-              <div className="pointer-events-auto flex max-w-md items-start gap-2 rounded-lg border border-amber-300/20 bg-[#0a0d12]/95 px-3 py-2 text-xs leading-relaxed text-amber-200 shadow-lg backdrop-blur-sm">
+              <div role="alert" className="pointer-events-auto flex max-w-md items-start gap-2 rounded-lg border border-amber-300/20 bg-[#0a0d12]/95 px-3 py-2 text-xs leading-relaxed text-amber-200 shadow-lg backdrop-blur-sm">
                 <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-300" />
                 <p className="flex-1">{errorMessage}</p>
                 <button
@@ -618,7 +620,7 @@ export function EditorPage() {
                 </button>
               </div>
             ) : (
-              <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-white/10 bg-[#0a0d12]/95 px-3 py-2 text-xs text-blue-300 shadow-lg backdrop-blur-sm">
+              <div role="status" className="pointer-events-auto flex items-center gap-2 rounded-lg border border-white/10 bg-[#0a0d12]/95 px-3 py-2 text-xs text-blue-300 shadow-lg backdrop-blur-sm">
                 <Loader2 size={14} className="animate-spin" />
                 {t('editor.probing')}
               </div>
@@ -630,6 +632,7 @@ export function EditorPage() {
           <div className="relative z-10 border-t border-white/[0.08] bg-[#0b0f15]">
               <TimelineTrimControl
                 duration={metadata.duration_seconds}
+                fps={metadata.fps}
                 start={start}
                 end={end}
                 currentTime={currentTime}
@@ -650,7 +653,7 @@ export function EditorPage() {
         )}
       </main>
 
-      <Modal open={exportPrompt !== null} onClose={() => setExportPrompt(null)}>
+      <Modal open={exportPrompt !== null} label={exportPrompt ? t(`${exportPrompt.kind}.title`, promptVars(exportPrompt)) : ''} onClose={() => setExportPrompt(null)}>
         <div className="mb-4 flex items-center gap-3">
           <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-amber-300/12 text-amber-300">
             <AlertTriangle size={22} />

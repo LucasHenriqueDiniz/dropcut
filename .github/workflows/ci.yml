@@ -62,6 +62,10 @@ jobs:
       - name: Frontend tests
         run: npm test
 
+      # In Edge, which has the same engine as the WebView2 the app runs in.
+      - name: Keyboard tests
+        run: npm run test:keyboard
+
       - name: Rust format
         working-directory: src-tauri
         run: cargo fmt --check

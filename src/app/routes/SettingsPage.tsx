@@ -98,7 +98,7 @@ export function SettingsPage() {
                 const Icon = item.icon;
                 const isActive = item.id === activeSection;
                 return (
-                  <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} className={`flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs transition ${isActive ? 'bg-white/[0.07] text-white' : 'text-white/50 hover:bg-white/[0.05] hover:text-white/85'}`}>
+                  <button key={item.id} type="button" aria-pressed={isActive} onClick={() => setActiveSection(item.id)} className={`flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs transition ${isActive ? 'bg-white/[0.07] text-white' : 'text-white/50 hover:bg-white/[0.05] hover:text-white/85'}`}>
                     <Icon size={14} className={isActive ? 'text-[#4fc3a1]' : 'text-white/35'} />
                     {t(item.labelKey)}
                   </button>
@@ -125,39 +125,43 @@ export function SettingsPage() {
             <div className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-2 text-[#4fc3a1]"><Settings size={18} /></div>
           </div>
 
-          {status && <div className="mb-4 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-white/65">{status}</div>}
+          <div role="status">
+            {status && <div className="mb-4 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-xs text-white/65">{status}</div>}
+          </div>
 
           <div className="space-y-5">
             {activeSection === 'editor' && <section>
               <h2 className="mb-3 text-sm font-medium text-white">{t('settings.sectionEditor')}</h2>
               <div className="space-y-4">
-                <label className="block space-y-1.5 text-[11px] text-white/50">
-                  {t('settings.language')}
+                <div className="space-y-1.5 text-[11px] text-white/50">
+                  <p>{t('settings.language')}</p>
                   <Select
+                    label={t('settings.language')}
                     value={locale}
                     options={SUPPORTED_LOCALES.map((value) => ({ value, label: LOCALE_LABELS[value] }))}
                     onChange={(value) => setLocale(value as Locale)}
                   />
                   <span className="block text-[10px] text-white/30">{t('settings.languageDescription')}</span>
-                </label>
+                </div>
 
-                <label className="block space-y-1.5 text-[11px] text-white/50">
-                  {t('settings.defaultPreset')}
+                <div className="space-y-1.5 text-[11px] text-white/50">
+                  <p>{t('settings.defaultPreset')}</p>
                   <Select
+                    label={t('settings.defaultPreset')}
                     value={settings.default_preset_id}
                     options={presets.map((preset) => ({ value: preset.id, label: preset.label, description: preset.description }))}
                     onChange={(default_preset_id) => updateSettings({ default_preset_id })}
                   />
-                </label>
+                </div>
 
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
                   <div><p className="text-xs text-white">{t('settings.keepAudioDefault')}</p><p className="text-[10px] text-white/35">{t('settings.keepAudioDefaultSubtitle')}</p></div>
-                  <Toggle checked={settings.keep_audio_default} onChange={(keep_audio_default) => updateSettings({ keep_audio_default })} />
+                  <Toggle label={t('settings.keepAudioDefault')} checked={settings.keep_audio_default} onChange={(keep_audio_default) => updateSettings({ keep_audio_default })} />
                 </div>
 
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
                   <div><p className="text-xs text-white">{t('settings.checkUpdates')}</p><p className="text-[10px] text-white/35">{t('settings.checkUpdatesSubtitle')}</p></div>
-                  <Toggle checked={settings.check_updates} onChange={(check_updates) => updateSettings({ check_updates })} />
+                  <Toggle label={t('settings.checkUpdates')} checked={settings.check_updates} onChange={(check_updates) => updateSettings({ check_updates })} />
                 </div>
               </div>
             </section>}
@@ -169,7 +173,7 @@ export function SettingsPage() {
               <div className="space-y-4">
                 <label className="block space-y-2 text-[11px] text-white/50"><span className="flex justify-between">{t('settings.timelineThumbnails')} <b className="font-medium text-[#4fc3a1]">{settings.timeline_thumbnail_count}</b></span><Slider min={6} max={24} step={1} value={settings.timeline_thumbnail_count} onChange={(event) => updateSettings({ timeline_thumbnail_count: Number(event.target.value) })} /></label>
                 <label className="block space-y-1.5 text-[11px] text-white/50">{t('settings.outputTemplate')}<input value={settings.output_filename_template} onChange={(event) => updateSettings({ output_filename_template: event.target.value })} className="w-full rounded-md border border-white/10 bg-white/[0.05] px-3 py-2 text-xs text-white outline-none focus:border-[#4fc3a1]" /><span className="block text-[10px] text-white/30">{t('settings.outputTemplateTokens')}</span></label>
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3"><div><p className="text-xs text-white">{t('settings.autoOpenFolder')}</p></div><Toggle checked={settings.auto_open_output_folder} onChange={(auto_open_output_folder) => updateSettings({ auto_open_output_folder })} /></div>
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3"><div><p className="text-xs text-white">{t('settings.autoOpenFolder')}</p></div><Toggle label={t('settings.autoOpenFolder')} checked={settings.auto_open_output_folder} onChange={(auto_open_output_folder) => updateSettings({ auto_open_output_folder })} /></div>
               </div>
             </section>}
 

@@ -82,7 +82,7 @@ export function VideoDropzone({ onSelect }: Props) {
       </Button>
 
       {dropMessage && (
-        <div className="max-w-sm rounded-lg border border-amber-300/20 bg-amber-300/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
+        <div role="alert" className="max-w-sm rounded-lg border border-amber-300/20 bg-amber-300/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
           {dropMessage}
         </div>
       )}
