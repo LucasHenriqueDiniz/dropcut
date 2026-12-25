@@ -1,0 +1,27 @@
+name: Rehearse the short PC test
+on:
+  push:
+    branches: ["proof/pc"]
+permissions:
+  contents: read
+  actions: read
+concurrency: { group: pc-proof, cancel-in-progress: true }
+jobs:
+  rehearsal:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: powershell
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download 51817404133 -R ${{ github.repository }} -n installer -D "$env:RUNNER_TEMP\in"
+          $setup = "$env:RUNNER_TEMP\in\camera.exe"
+          powershell -NoProfile -ExecutionPolicy Bypass -File pc\roteiro-curto.ps1 -pasta C:\teste -instalador $setup -sha (Get-FileHash $setup).Hash -versao 0.2.3 -demora -ensaio
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pc-${{ matrix.os }}", path: "C:/teste/fotos" }
