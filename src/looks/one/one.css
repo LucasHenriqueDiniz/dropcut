@@ -268,7 +268,7 @@
 .menu ul ul { min-width: 132px; }
 .one .menu figure { width: 212px; margin: 0; }
 .one .menu figure img { height: 119px; border-width: 5px; border-radius: 16px; }
-.one .menu > ul { margin: -34px 0 0 104px; }
+.one .menu > ul { margin: -30px 0 0 58px; }
 .one .menu li { min-height: 42px; }
 .one .menu li li { min-height: 36px; }
 
@@ -285,8 +285,8 @@
   .one .verdict span { margin-top: 3px; }
   .one .advice { min-height: 44px; padding: 4px 13px; }
   .one .order .main { min-height: 52px; font-size: 19px; }
-  .one .timeline { min-height: 164px; padding-block: 34px 20px; }
-  .one .strip { height: 96px; }
+  .one .timeline { min-height: 164px; padding-block: 34px 34px; }
+  .one .strip { height: 90px; }
   .one .page > h1 { font-size: 46px; }
   .one .intro { margin-top: 5px; font-size: 18px; }
   .one .crates { margin-top: 14px; }
@@ -312,6 +312,7 @@
   .one .tools button:first-child svg { display: none; }
   .one .right-click .menu { padding-inline: 14px; font-size: 15px; }
   .one .menu > ul { margin-left: 0; }
+  .one .menu .more ul { left: 50%; top: calc(100% - 4px); }
   .one .menu li { gap: 8px; padding-inline: 8px; }
   .one .pills button { padding: 0 9px; }
 }

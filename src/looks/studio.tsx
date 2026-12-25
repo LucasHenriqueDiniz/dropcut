@@ -61,7 +61,7 @@ export function morph(change: () => void) {
   page.startViewTransition(() => flushSync(change));
 }
 
-const WORK_SECONDS = 9;
+const WORK_SECONDS = Number(new URLSearchParams(location.search).get('work') ?? 9);
 const MIB = 1.048576;
 
 function useStudioState() {
@@ -135,12 +135,23 @@ export function StudioProvider({ children }: PropsWithChildren) {
 }
 export const useStudio = () => useContext(Context)!;
 
+let read: Promise<Blob> | undefined;
+const clip = () => (read ??= fetch(media('clip.mp4')).then((answer) => answer.blob()));
+
 /** The picture of the video. It plays only the chosen part. */
 export function Player({ className }: { className?: string }) {
   const { video, start, end, time, setTime, setPlaying } = useStudio();
+  const [source, setSource] = useState<string>();
+  // Read whole first: the plain server of the comparison cannot jump inside a file.
+  useEffect(() => {
+    let mine: string | undefined;
+    let gone = false;
+    clip().then((blob) => { if (!gone) setSource(mine = URL.createObjectURL(blob)); }).catch(() => setSource(media('clip.mp4')));
+    return () => { gone = true; if (mine) URL.revokeObjectURL(mine); };
+  }, []);
   return (
     <video
-      ref={video} className={className} src={media('clip.mp4')} muted playsInline preload="auto"
+      ref={video} className={className} src={source} poster={media(VIDEO.thumb)} muted playsInline preload="auto"
       onLoadedData={(event) => { event.currentTarget.currentTime = time || start; }}
       onTimeUpdate={(event) => {
         const at = event.currentTarget;
