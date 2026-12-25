@@ -13,15 +13,17 @@ Function un.RemoveContextMenu
   Push $2
   Push $3
   Push $4
+  Push $5
   StrCpy $0 0
   next_type:
     EnumRegKey $1 HKCU "Software\Classes\SystemFileAssociations" $0
     StrCmp $1 "" finished
     IntOp $0 $0 + 1
     StrCpy $2 0
+    StrCpy $5 0
   next_entry:
     EnumRegKey $3 HKCU "Software\Classes\SystemFileAssociations\$1\shell" $2
-    StrCmp $3 "" next_type
+    StrCmp $3 "" tidy_type
     StrCpy $4 $3 16
     StrCmp $4 "DropCut.Compress" remove_entry
     StrCmp $3 "DropCut.OpenEditor" remove_entry
@@ -32,12 +34,25 @@ Function un.RemoveContextMenu
   remove_entry:
     ; Removing one moves the next into its place, so the position stays. Only a
     ; key that refuses to go is stepped over, or this would never end.
+    StrCpy $5 1
     ClearErrors
     DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\$1\shell\$3"
     IfErrors 0 next_entry
     IntOp $2 $2 + 1
     Goto next_entry
+  tidy_type:
+    ; The folders around the entries go too, when DropCut had something in them
+    ; and nobody else does. A file type that leaves pulls the next one into its
+    ; place.
+    StrCmp $5 1 0 next_type
+    DeleteRegKey /ifempty HKCU "Software\Classes\SystemFileAssociations\$1\shell"
+    ClearErrors
+    DeleteRegKey /ifempty HKCU "Software\Classes\SystemFileAssociations\$1"
+    IfErrors next_type
+    IntOp $0 $0 - 1
+    Goto next_type
   finished:
+  Pop $5
   Pop $4
   Pop $3
   Pop $2
@@ -52,10 +67,12 @@ FunctionEnd
     Call un.RemoveContextMenu
   ${EndIf}
 
-  ; Only the thumbnail cache is cleaned here. Presets, settings and history live
+  ; Only the temporary files are cleaned here. Presets, settings and history live
   ; in $APPDATA\com.dropcut.desktop and are deleted by Tauri's own uninstall
   ; section, which correctly honours the "delete application data" checkbox and
   ; skips deletion during an update. Removing them here would wipe user data on
   ; every upgrade, because this hook runs unguarded.
   RMDir /r "$TEMP\dropcut-thumbnails"
+  ; The empty file that makes exports from the right-click menu take turns.
+  Delete "$TEMP\dropcut-export.lock"
 !macroend
