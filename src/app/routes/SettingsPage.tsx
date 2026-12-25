@@ -19,6 +19,7 @@ type AppSettings = {
   output_filename_template: string;
   timeline_thumbnail_count: number;
   locale: string;
+  check_updates: boolean;
 };
 
 type HealthStatus = {
@@ -35,6 +36,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   output_filename_template: '{target}mb_{name}',
   timeline_thumbnail_count: 12,
   locale: 'en',
+  check_updates: true,
 };
 
 const sectionItems = [
@@ -149,6 +151,11 @@ export function SettingsPage() {
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
                   <div><p className="text-xs text-white">{t('settings.keepAudioDefault')}</p><p className="text-[10px] text-white/35">{t('settings.keepAudioDefaultSubtitle')}</p></div>
                   <Toggle checked={settings.keep_audio_default} onChange={(keep_audio_default) => updateSettings({ keep_audio_default })} />
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
+                  <div><p className="text-xs text-white">{t('settings.checkUpdates')}</p><p className="text-[10px] text-white/35">{t('settings.checkUpdatesSubtitle')}</p></div>
+                  <Toggle checked={settings.check_updates} onChange={(check_updates) => updateSettings({ check_updates })} />
                 </div>
               </div>
             </section>}

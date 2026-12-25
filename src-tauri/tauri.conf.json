@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "DropCut",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "identifier": "com.dropcut.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -31,8 +31,8 @@
         "enable": true,
         "scope": ["$TEMP/dropcut-thumbnails/**"]
       },
-      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' http://asset.localhost data:; media-src 'self' http://asset.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'",
-      "devCsp": "default-src 'self' ipc: http://ipc.localhost http://localhost:*; img-src 'self' http://asset.localhost data:; media-src 'self' http://asset.localhost; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://localhost:* ws://localhost:* https://api.github.com"
+      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' http://asset.localhost data:; media-src 'self' http://asset.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://api.github.com/repos/LucasHenriqueDiniz/dropcut/releases/latest; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "devCsp": "default-src 'self' ipc: http://ipc.localhost http://localhost:*; img-src 'self' http://asset.localhost data:; media-src 'self' http://asset.localhost; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://localhost:* ws://localhost:* https://api.github.com/repos/LucasHenriqueDiniz/dropcut/releases/latest"
     }
   },
   "bundle": {
@@ -43,6 +43,7 @@
       "ffprobe"
     ],
     "resources": {
+      "../LICENSE": "licenses/DropCut.txt",
       "licenses/": "licenses/"
     },
     "icon": [

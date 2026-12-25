@@ -1,9 +1,8 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { NavLink } from 'react-router-dom';
-import { ArrowUpCircle, Clapperboard, HandHeart, History, Minus, Settings, SlidersHorizontal, Square, X } from 'lucide-react';
+import { Clapperboard, HandHeart, History, Minus, Settings, SlidersHorizontal, Square, X } from 'lucide-react';
 import { openExternalLink } from '../../lib/tauri';
 import { useTranslation } from '../../lib/locale';
-import { useUpdateCheck } from '../../lib/useUpdateCheck';
 import type { TranslationKey } from '../../lib/i18n';
 
 const appWindow = getCurrentWindow();
@@ -17,7 +16,6 @@ const navItems = [
 
 export function TopBar() {
   const t = useTranslation();
-  const updateVersion = useUpdateCheck();
 
   return (
     <header data-tauri-drag-region className="flex h-10 shrink-0 items-center justify-between border-b border-white/10 bg-[#07080c]/85 pl-4 backdrop-blur-xl">
@@ -41,16 +39,6 @@ export function TopBar() {
       </div>
 
       <div className="flex h-full items-center">
-        {updateVersion && (
-          <button
-            type="button"
-            title={t('update.availableTooltip', { version: updateVersion })}
-            className="mr-1 inline-flex h-7 items-center gap-1.5 rounded-md border border-[#4fc3a1]/30 bg-[#1d9e75]/15 px-2.5 text-[11px] font-medium text-[#4fc3a1] transition hover:bg-[#1d9e75]/25"
-            onClick={() => openExternalLink('releases').catch(console.error)}
-          >
-            <ArrowUpCircle size={13} /> {t('update.available')}
-          </button>
-        )}
         <button
           type="button"
           aria-label={t('topBar.supportAria')}

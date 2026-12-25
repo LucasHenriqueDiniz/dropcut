@@ -77,6 +77,7 @@ export type AppSettings = {
   output_filename_template: string;
   timeline_thumbnail_count: number;
   locale: string;
+  check_updates: boolean;
 };
 
 export const getSettings = () => invoke<AppSettings>('get_settings');

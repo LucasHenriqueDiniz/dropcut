@@ -21,6 +21,8 @@ pub struct AppSettings {
     /// app could not tell "removed on purpose" from "not there yet", and put the
     /// menu back on every launch.
     pub context_menu: bool,
+    /// Whether to ask GitHub, once a day, if there is a newer version.
+    pub check_updates: bool,
 }
 
 impl Default for AppSettings {
@@ -35,6 +37,7 @@ impl Default for AppSettings {
             timeline_thumbnail_count: 12,
             locale: "en".to_string(),
             context_menu: true,
+            check_updates: true,
         }
     }
 }

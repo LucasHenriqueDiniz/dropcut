@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
-import { compareVersions, releaseNotesSince, type ReleaseNote } from './releaseNotes';
+import { releaseNotesSince, type ReleaseNote } from './releaseNotes';
+import { compareVersions } from './updates';
 
 const ONBOARDING_KEY = 'dropcut.onboarding.v1';
 const LAST_VERSION_KEY = 'dropcut.lastVersion.v1';
