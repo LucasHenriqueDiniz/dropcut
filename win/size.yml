@@ -1,0 +1,20 @@
+name: Size
+on: { push: { branches: ["proof/size"] } }
+permissions: { contents: read }
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          sudo apt-get install -y -qq p7zip-full xz-utils > /dev/null
+          mkdir a b c; cd a
+          curl -sSfLO https://github.com/GyanD/codexffmpeg/releases/download/8.1.1/ffmpeg-8.1.1-essentials_build.7z; 7z x -y *.7z > /dev/null; cd ..
+          cd b; curl -sSfLO https://github.com/GyanD/codexffmpeg/releases/download/8.1.1/ffmpeg-8.1.1-full_build-shared.7z; 7z x -y *.7z > /dev/null; cd ..
+          cd c; curl -sSfLo x.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip && unzip -q x.zip; cd ..
+          for d in a b c; do
+            echo "== $d"; f=$(find $d -path '*/bin/*' -type f ! -name 'ffplay*'); ls -l $f | awk '{print $5, $9}'
+            # What NSIS does: LZMA with a dictionary of 8 MB, one stream.
+            cat $f | xz --format=lzma --lzma1=preset=9,dict=8MiB -T1 -c | wc -c
+            cat $f | xz --format=lzma --lzma1=preset=9e,dict=128MiB -T1 -c | wc -c
+          done
