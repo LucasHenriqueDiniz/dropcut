@@ -45,8 +45,10 @@ fn join_line(jobs: Vec<Job>) -> Option<(Line, Lead, Vec<Job>)> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run(args: Vec<String>) {
-    let (work, opened_with) = match launch::read(&args) {
-        Launch::Window => (None, None),
+    let launch = launch::read(&args);
+    let menu_only = launch == Launch::Menu;
+    let (work, opened_with) = match launch {
+        Launch::Window | Launch::Menu => (None, None),
         Launch::Edit(path) => (None, Some(path)),
         // Before anything of Tauri: for most files of a selection this is all
         // the process does, and it takes a few milliseconds.
@@ -67,7 +69,12 @@ pub fn run(args: Vec<String>) {
         .manage(batch::Batch::default())
         .manage(export_slot::ExportSlot::default())
         .setup(move |app| {
-            if let Some((line, lead, own)) = work {
+            if menu_only {
+                if let Err(error) = context_menu::refresh(app.app_handle()) {
+                    log::warn!("The installer could not add the right-click menu: {error}");
+                }
+                app.app_handle().exit(0);
+            } else if let Some((line, lead, own)) = work {
                 let handle = app.app_handle().clone();
                 // Does not wait for the window, which takes longer to appear than
                 // FFmpeg to start.
