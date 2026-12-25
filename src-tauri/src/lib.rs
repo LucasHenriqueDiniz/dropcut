@@ -16,6 +16,8 @@ mod log_util;
 mod output;
 mod presets;
 mod quality;
+#[cfg(windows)]
+mod rest;
 mod settings;
 mod store;
 mod taskbar;
@@ -58,7 +60,11 @@ pub fn run(args: Vec<String>) {
         },
     };
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.on_window_event(rest::when_minimized);
+
+    builder
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(log::LevelFilter::Info)
