@@ -1,0 +1,21 @@
+name: Waking up on Windows
+on:
+  push:
+    branches: ["proof/wake"]
+permissions: { contents: read, actions: read }
+jobs:
+  wake:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: "${{ runner.temp }}/in", run-id: "51842190087", github-token: "${{ github.token }}" }
+      - shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          pwsh -NoProfile -STA -File ./wake/wake.ps1 "$env:RUNNER_TEMP\in\DropCut-setup.exe" "$env:RUNNER_TEMP\out"; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "wake-${{ matrix.os }}", path: "${{ runner.temp }}/out", compression-level: 1 }
