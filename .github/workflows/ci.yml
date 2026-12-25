@@ -71,3 +71,9 @@ jobs:
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test
+
+      # The only step that notices a release would not build, for example when
+      # the npm and the Rust side of Tauri drift apart.
+      - name: Build the installer
+        if: github.event_name == 'push'
+        run: npm run tauri build

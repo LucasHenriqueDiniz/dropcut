@@ -15,7 +15,7 @@ use crate::video_probe::{self, VideoMetadata};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -134,6 +134,12 @@ pub async fn probe_video(
     emit_log(&app, "INFO", &format!("Probing video: {}", input_path));
     video_probe::probe_video(&input_path)
         .await
+        .inspect(|_| {
+            // The preview can load this file, and only the ones opened this way.
+            if let Err(error) = app.asset_protocol_scope().allow_file(&input_path) {
+                log::warn!("The preview may not load: {error}");
+            }
+        })
         .inspect_err(|e| emit_log(&app, "ERROR", &format!("Probe failed: {}", e)))
 }
 
@@ -311,17 +317,6 @@ pub fn open_external_link(kind: String) -> Result<(), String> {
 
     command.spawn().map_err(|e| e.to_string())?;
     Ok(())
-}
-
-#[tauri::command]
-pub fn get_file_size(path: String) -> Result<u64, String> {
-    let file_path = Path::new(&path);
-    if !file_path.exists() || !file_path.is_file() {
-        return Err("File does not exist".to_string());
-    }
-    fs::metadata(file_path)
-        .map(|metadata| metadata.len())
-        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

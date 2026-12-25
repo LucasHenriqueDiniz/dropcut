@@ -88,7 +88,6 @@ export const savePresets = (presets: ClipPreset[]) => invoke<void>('save_presets
 export const setContextMenu = (enabled: boolean) => invoke<boolean>('set_context_menu', { enabled });
 export const isContextMenuInstalled = () => invoke<boolean>('is_context_menu_installed');
 export const openExportFolder = (outputPath: string) => invoke<void>('open_export_folder', { outputPath });
-export const getFileSize = (path: string) => invoke<number>('get_file_size', { path });
 export const loadHistory = () => invoke<HistoryEntry[]>('load_history');
 export const clearHistory = () => invoke<void>('clear_history');
 export const openExternalLink = (kind: 'donate' | 'github' | 'releases') => invoke<void>('open_external_link', { kind });
