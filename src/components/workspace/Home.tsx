@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { open } from '@tauri-apps/plugin-dialog';
 import { Link } from 'react-router-dom';
 import { Check, Copy, FolderOpen, Plus, X } from 'lucide-react';
 import { Sleeper } from './Skater';
 import { SizePick } from './SizePick';
+import { Savings } from '../Savings';
 import { menuLine } from '../WindowsMenu';
-import { ACCEPTED_VIDEO_EXTENSIONS } from '../../lib/videoFiles';
+import { chooseVideo } from '../../lib/chooseVideo';
 import { discordLimit, mainPreset, type ClipPreset } from '../../lib/presets';
 import { fileName, formatBytes, shortName } from '../../lib/format';
 import { useCopy, useExports } from '../../lib/useExports';
@@ -68,6 +68,7 @@ function Latest() {
           ))}
         </ul>
       )}
+      {items && items.length > 0 && items.length < 5 && <Savings items={items} pictures={pictures} />}
     </>
   );
 }
@@ -103,8 +104,8 @@ type Props = {
 export function Home({ presets, allPresets, selected, onSize, onSelect }: Props) {
   const { t } = useLocale();
   const choose = async () => {
-    const path = await open({ multiple: false, filters: [{ name: t('home.videoFilter'), extensions: [...ACCEPTED_VIDEO_EXTENSIONS] }] });
-    if (typeof path === 'string') onSelect(path);
+    const path = await chooseVideo(t);
+    if (path) onSelect(path);
   };
   const [before, after] = selected ? t(LEADS[discordLimit(selected.targetMiB)]).split('{size}') : ['', ''];
 

@@ -1,7 +1,7 @@
 // Uses the built screens with nothing but a keyboard, in the browser engine
 // that Windows gives the app. The Rust side is a stand-in that writes down what
 // it was asked for.
-//   npm run build && npm run test:keyboard
+//   npm run build && npm run test:browser
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';

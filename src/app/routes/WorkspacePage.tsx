@@ -3,6 +3,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { save } from '@tauri-apps/plugin-dialog';
 import { TriangleAlert, X } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Modal } from '../../components/ui/Modal';
 import { EditDock, FailedDock, ReadyDock, WorkingDock } from '../../components/workspace/Dock';
 import { Home } from '../../components/workspace/Home';
@@ -52,6 +53,8 @@ export function WorkspacePage() {
   const { metadata, start, end, currentTime, preset, format, thumbnails } = session;
   const { setMetadata, setStart, setEnd, setCurrentTime, setPreset, setFormat, setKeepAudio, setThumbnails, setThumbnailCacheKey } = session;
   const { locale, t } = useLocale();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { presets } = usePresets();
   const { settings, loaded, change } = useSettings();
   const { run, lastOutput, begin, cancel, dismiss } = useExport();
@@ -306,6 +309,14 @@ export function WorkspacePage() {
       unlisten?.();
     };
   }, []);
+
+  // A video picked on another screen. Forgotten at once, or coming back would open it again.
+  const picked = (location.state as { open?: string } | null)?.open;
+  useEffect(() => {
+    if (!picked) return;
+    navigate('/', { replace: true, state: null });
+    void selectRef.current(picked);
+  }, [navigate, picked]);
 
   // "Open in the editor", in the right-click menu.
   useEffect(() => {

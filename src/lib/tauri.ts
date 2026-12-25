@@ -86,6 +86,13 @@ export const getBatch = () => invoke<Batch>('get_batch');
 export const cancelBatch = () => invoke<void>('cancel_batch');
 /** Resolves to whether the window may close: another file may have come in. */
 export const closeBatch = () => invoke<boolean>('close_batch');
+/** Tries the videos that failed again. */
+export const retryBatch = () => invoke<boolean>('retry_batch');
+export const batchPicture = (index: number) => invoke<string>('batch_picture', { index });
+/** Follows the mouse with the finished videos. Resolves to whether somebody took them. */
+export const dragBatch = () => invoke<boolean>('drag_batch');
+/** Opens the window of the app with one of these videos, to cut it. */
+export const openInEditor = (index: number) => invoke<void>('open_in_editor', { index });
 export const listenToBatch = (callback: (batch: Batch) => void) =>
   listen<Batch>('batch', (event) => callback(event.payload));
 

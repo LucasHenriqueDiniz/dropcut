@@ -63,8 +63,8 @@ jobs:
         run: npm test
 
       # In Edge, which has the same engine as the WebView2 the app runs in.
-      - name: Keyboard tests
-        run: npm run test:keyboard
+      - name: Browser tests
+        run: npm run test:browser
 
       - name: Rust format
         working-directory: src-tauri

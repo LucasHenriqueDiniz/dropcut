@@ -94,7 +94,7 @@ fn make_thumbnails(
         };
         let out_path = out_dir.join(format!("thumb_{index:02}.jpg"));
 
-        match take_picture(&ffmpeg, input_path, time, &out_path) {
+        match take_picture(&ffmpeg, input_path, time, 160, &out_path) {
             Ok(()) => thumbnails.push(out_path.to_string_lossy().to_string()),
             Err(error) => emit_log(app, "ERROR", &format!("Thumbnail failed: {error}")),
         }
@@ -103,8 +103,15 @@ fn make_thumbnails(
     Ok(thumbnails)
 }
 
-/// One small picture of the video, at this second.
-fn take_picture(ffmpeg: &Path, video: &str, second: f64, picture: &Path) -> Result<(), String> {
+/// One small picture of the video, at this second, 16 wide by 9 high.
+fn take_picture(
+    ffmpeg: &Path,
+    video: &str,
+    second: f64,
+    width: u32,
+    picture: &Path,
+) -> Result<(), String> {
+    let size = format!("{width}:{}", width * 9 / 16);
     let mut command = Command::new(ffmpeg);
     command
         .args(["-hide_banner", "-loglevel", "error", "-y", "-ss"])
@@ -112,7 +119,9 @@ fn take_picture(ffmpeg: &Path, video: &str, second: f64, picture: &Path) -> Resu
         .arg("-i")
         .arg(video)
         .args(["-frames:v", "1", "-vf"])
-        .arg("scale=160:90:force_original_aspect_ratio=increase,crop=160:90")
+        .arg(format!(
+            "scale={size}:force_original_aspect_ratio=increase,crop={size}"
+        ))
         .arg(picture);
 
     #[cfg(windows)]
@@ -139,7 +148,7 @@ pub async fn export_picture(app: AppHandle, output_path: String) -> Result<Strin
             let ffmpeg = ffmpeg::resolve_ffmpeg_path().ok_or("FFmpeg not found".to_string())?;
             fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
             let second = (entry.duration_seconds / 3.0).min(20.0);
-            take_picture(&ffmpeg, &entry.output_path, second, &picture)?;
+            take_picture(&ffmpeg, &entry.output_path, second, 640, &picture)?;
         }
         Ok(picture.to_string_lossy().to_string())
     })
@@ -428,6 +437,79 @@ pub fn cancel_batch(batch: State<Batch>, slot: State<ExportSlot>) {
 #[tauri::command]
 pub fn close_batch(batch: State<Batch>) -> bool {
     batch.close()
+}
+
+/// Tries the videos that failed again.
+#[tauri::command]
+pub fn retry_batch(batch: State<Batch>) -> bool {
+    batch.retry()
+}
+
+/// A picture of one of the videos of the small window.
+#[tauri::command]
+pub async fn batch_picture(batch: State<'_, Batch>, index: usize) -> Result<String, String> {
+    let input = batch.input(index).ok_or("There is no such video")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let ffmpeg = ffmpeg::resolve_ffmpeg_path().ok_or("FFmpeg not found")?;
+        let base = std::env::temp_dir().join("dropcut-thumbnails");
+        remove_old_thumbnails(&base);
+        let folder = base.join(format!("menu-{}", std::process::id()));
+        fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let picture = folder.join(format!("{index}.jpg"));
+        let input = input.to_string_lossy();
+        // The first pictures of a recording are often black, but a clip can be
+        // shorter than that.
+        take_picture(&ffmpeg, &input, 1.5, 320, &picture)
+            .or_else(|_| take_picture(&ffmpeg, &input, 0.0, 320, &picture))?;
+        Ok(picture.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Follows the mouse with the finished videos, until the person lets them go
+/// over a chat or a folder. Returns whether somebody took them.
+#[tauri::command]
+pub async fn drag_batch(window: WebviewWindow, batch: State<'_, Batch>) -> Result<bool, String> {
+    let paths: Vec<PathBuf> = batch
+        .finished()
+        .into_iter()
+        .filter(|path| path.is_file())
+        .collect();
+    drag(window, paths).await
+}
+
+#[cfg(windows)]
+async fn drag(window: WebviewWindow, paths: Vec<PathBuf>) -> Result<bool, String> {
+    let (tell, told) = tokio::sync::oneshot::channel();
+    let handle = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
+    window
+        .run_on_main_thread(move || {
+            let window = windows::Win32::Foundation::HWND(handle as *mut _);
+            let _ = tell.send(crate::drag_out::drag(window, &paths));
+        })
+        .map_err(|error| error.to_string())?;
+    told.await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(windows))]
+async fn drag(_window: WebviewWindow, _paths: Vec<PathBuf>) -> Result<bool, String> {
+    Ok(false)
+}
+
+/// Opens the window of DropCut with one of the videos of the small one, to cut it.
+#[tauri::command]
+pub fn open_in_editor(batch: State<Batch>, index: usize) -> Result<(), String> {
+    let input = batch.input(index).ok_or("There is no such video")?;
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    Command::new(exe)
+        .arg(crate::launch::EDIT_FLAG)
+        .arg(input)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

@@ -30,6 +30,8 @@ export type ExportProgress = {
 export type BatchItem = {
   name: string;
   inputBytes: number;
+  /** Null until its turn comes. */
+  targetBytes: number | null;
   progress: ExportProgress;
 };
 

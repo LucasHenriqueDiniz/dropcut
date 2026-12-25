@@ -24,6 +24,8 @@ const BATCH_EVENT: &str = "batch";
 pub struct Item {
     pub name: String,
     pub input_bytes: u64,
+    /// How big it may be in the end. Unknown until its turn comes.
+    pub target_bytes: Option<u64>,
     pub progress: ExportProgress,
 }
 
@@ -56,6 +58,7 @@ impl State {
                     .map(|name| name.to_string_lossy().to_string())
                     .unwrap_or_default(),
                 input_bytes: std::fs::metadata(path).map_or(0, |data| data.len()),
+                target_bytes: None,
                 progress: ExportProgress::running(
                     // Someone who cancelled does not want the late ones either.
                     if self.cancelled {
@@ -98,6 +101,52 @@ impl Batch {
         if let Some(item) = self.state().items.get_mut(index) {
             item.progress = progress;
         }
+    }
+
+    fn aim(&self, index: usize, target_bytes: u64) {
+        if let Some(item) = self.state().items.get_mut(index) {
+            item.target_bytes = Some(target_bytes);
+        }
+    }
+
+    /// The next video nobody has touched yet.
+    fn next(&self) -> Option<(usize, Job)> {
+        let state = self.state();
+        let index = state
+            .items
+            .iter()
+            .position(|item| item.progress.state == ExportState::Queued)?;
+        state.jobs.get(index).cloned().map(|job| (index, job))
+    }
+
+    /// Puts the videos that failed back in the line. Returns whether there were any.
+    pub fn retry(&self) -> bool {
+        let mut state = self.state();
+        state.cancelled = false;
+        let mut any = false;
+        for item in &mut state.items {
+            if item.progress.state == ExportState::Error {
+                item.progress = ExportProgress::running(ExportState::Queued, 0.0);
+                any = true;
+            }
+        }
+        any
+    }
+
+    pub fn input(&self, index: usize) -> Option<PathBuf> {
+        let state = self.state();
+        state.jobs.get(index).map(|job| PathBuf::from(&job.input))
+    }
+
+    /// The finished videos, to be dragged out of the window.
+    pub fn finished(&self) -> Vec<PathBuf> {
+        let state = self.state();
+        state
+            .items
+            .iter()
+            .filter_map(|item| item.progress.result.as_ref())
+            .map(|result| PathBuf::from(&result.output_path))
+            .collect()
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -162,22 +211,10 @@ pub fn start(
         }
     });
 
-    std::thread::spawn(move || {
-        let mut next = 0;
-        loop {
-            let job = {
-                let state = batch.state();
-                (!state.cancelled)
-                    .then(|| state.jobs.get(next).cloned())
-                    .flatten()
-            };
-            match job {
-                Some(job) => {
-                    run(&app, &batch, &slot, next, &job);
-                    next += 1;
-                }
-                None => std::thread::sleep(Duration::from_millis(100)),
-            }
+    std::thread::spawn(move || loop {
+        match batch.next() {
+            Some((index, job)) => run(&app, &batch, &slot, index, &job),
+            None => std::thread::sleep(Duration::from_millis(100)),
         }
     });
 }
@@ -187,12 +224,15 @@ fn run(app: &AppHandle, batch: &Batch, slot: &ExportSlot, index: usize, job: &Jo
         batch.set(index, progress);
         let _ = app.emit(BATCH_EVENT, batch.snapshot());
     };
+    // Out of the line, so that the window says that this video is being read.
+    report(ExportProgress::running(ExportState::Encoding, 0.0));
     let outcome = slot.begin().and_then(|_guard| {
         // A cancel between two videos found nothing running.
         if batch.state().cancelled {
             return Err(DropCutError::Cancelled);
         }
         let (request, meta) = prepare(job)?;
+        batch.aim(index, video_encode::target_bytes(request.target));
         let mut result = video_encode::export(app, &request, &meta, slot, &report)?;
         if result.fits() && settings::load_settings_headless().copy_when_done {
             let outputs = {
@@ -282,6 +322,24 @@ mod tests {
         );
         batch.set(0, ExportProgress::running(ExportState::Cancelled, 0.0));
         assert!(batch.close());
+    }
+
+    #[test]
+    fn a_video_that_failed_can_have_another_turn() {
+        let batch = Batch::default();
+        batch.state().add(vec![job("a.mp4"), job("b.mp4")]);
+        assert_eq!(batch.next(), Some((0, job("a.mp4"))));
+        let failed = Err(DropCutError::Message("no".to_string()));
+        batch.set(0, ExportProgress::finished(&failed));
+        batch.set(1, ExportProgress::running(ExportState::Encoding, 5.0));
+        assert_eq!(batch.next(), None);
+
+        assert!(batch.retry());
+        assert_eq!(batch.next(), Some((0, job("a.mp4"))));
+        assert!(!batch.close());
+        assert!(!batch.retry());
+        assert_eq!(batch.input(1), Some(PathBuf::from("b.mp4")));
+        assert!(batch.finished().is_empty());
     }
 
     #[test]

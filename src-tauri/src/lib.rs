@@ -4,6 +4,8 @@ mod child_job;
 mod clipboard;
 mod commands;
 mod context_menu;
+#[cfg(windows)]
+mod drag_out;
 mod errors;
 mod export_queue;
 mod export_slot;
@@ -19,6 +21,7 @@ mod quality;
 #[cfg(windows)]
 mod rest;
 mod settings;
+mod small_window;
 mod store;
 mod taskbar;
 mod video_encode;
@@ -29,7 +32,6 @@ use line::{Lead, Line};
 use std::sync::Mutex;
 use tauri::webview::WebviewWindowBuilder;
 use tauri::Manager;
-use tauri::WebviewUrl;
 
 /// The video the window should open with, handed over once.
 pub struct OpenedWith(pub Mutex<Option<String>>);
@@ -94,23 +96,9 @@ pub fn run(args: Vec<String>) {
                 );
 
                 std::thread::spawn(move || {
-                    let progress_window = WebviewWindowBuilder::new(
-                        &handle,
-                        "progress",
-                        WebviewUrl::App("index.html".into()),
-                    )
-                    .title("DropCut")
-                    .inner_size(520.0, 320.0)
-                    .resizable(false)
-                    .decorations(false)
-                    .skip_taskbar(true)
-                    .always_on_top(true)
-                    .visible(false)
-                    .initialization_script("window.__DROPCUT_MODE__ = 'progress';")
-                    .build();
-
-                    if let Ok(window) = progress_window {
-                        let _ = window.center();
+                    if let Err(error) = small_window::build(&handle) {
+                        // The export goes on without it.
+                        log::warn!("The small window did not open: {error}");
                     }
                 });
             } else if let Some(config) = app.config().app.windows.first() {
@@ -138,6 +126,10 @@ pub fn run(args: Vec<String>) {
             commands::get_batch,
             commands::cancel_batch,
             commands::close_batch,
+            commands::retry_batch,
+            commands::batch_picture,
+            commands::drag_batch,
+            commands::open_in_editor,
             commands::cancel_export,
             commands::suggest_output_path,
             commands::load_history,

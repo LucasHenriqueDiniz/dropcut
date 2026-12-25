@@ -184,7 +184,7 @@ impl EncodeJob {
     }
 }
 
-fn target_bytes(target_mib: f64) -> u64 {
+pub fn target_bytes(target_mib: f64) -> u64 {
     (target_mib.max(0.1) * 1024.0 * 1024.0) as u64
 }
 
