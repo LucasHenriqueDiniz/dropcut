@@ -1,0 +1,24 @@
+name: The guides and winget, on a real Windows
+on: { push: { branches: ["proof/guides"] } }
+permissions: { contents: read }
+concurrency: { group: guides-proof, cancel-in-progress: true }
+jobs:
+  handbrake:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { seconds: 120, kbps: 1100, limit: 720p, lang: en }
+          - { seconds: 180, kbps: 650, limit: 480p, lang: en }
+          - { seconds: 300, kbps: 330, limit: 480p, lang: pt-BR }
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - shell: pwsh
+        run: ./proof/brake.ps1 ${{ matrix.seconds }} ${{ matrix.kbps }} ${{ matrix.limit }} ${{ matrix.lang }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "shots-${{ matrix.seconds }}-${{ matrix.lang }}", path: "${{ runner.temp }}/out" }
