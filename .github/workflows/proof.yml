@@ -1,0 +1,27 @@
+name: 0.2.3 receives 0.3.0
+on: { push: { branches: ["proof/received"] } }
+permissions: { contents: read }
+jobs:
+  received:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"; $bin = "$env:LOCALAPPDATA\DropCut"; $T = "$env:RUNNER_TEMP"
+          Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/download/v0.2.3/DropCut-setup.exe -OutFile $T\old.exe
+          Start-Process $T\old.exe -ArgumentList "/S" -Wait
+          # The address that the button of the app and of the site open.
+          Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/latest/download/DropCut-setup.exe -OutFile $T\new.exe
+          "latest: $((Get-Item $T\new.exe).Length) bytes $((Get-FileHash $T\new.exe).Hash.ToLower())"
+          New-Item -ItemType Directory C:\r | Out-Null; Copy-Item r\received.mjs C:\r; Set-Location C:\r; npm init -y | Out-Null; npm install --no-audit --no-fund playwright-core@1.66.1 | Out-Null
+          node received.mjs before; if ($LASTEXITCODE) { exit 1 }
+          Start-Process $T\new.exe -ArgumentList "/S" -Wait
+          node received.mjs after; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "received-${{ matrix.os }}", path: "C:/r/photos" }
