@@ -4,19 +4,13 @@
 
 # DropCut
 
-Discord refused your video? Right-click the file, pick 20 MB, done. DropCut is a free Windows app that cuts and compresses videos on your own PC, built with Tauri, React, and FFmpeg.
+**[Download for Windows](https://github.com/LucasHenriqueDiniz/dropcut/releases/latest/download/DropCut-setup.exe)** · [dropcut.pages.dev](https://dropcut.pages.dev)
 
-More about it at [dropcut.pages.dev](https://dropcut.pages.dev).
-
-## Download
-
-Download the latest Windows build from GitHub Releases:
-
-https://github.com/LucasHenriqueDiniz/dropcut/releases/latest/download/DropCut-setup.exe
+Discord refused your video? Right-click the file, pick 20 MB, done. DropCut is a free app that cuts and compresses videos on your own PC.
 
 The installer is not signed, so Windows shows a warning: click **More info**, then **Run anyway**. Every version is on the [releases page](https://github.com/LucasHenriqueDiniz/dropcut/releases).
 
-## Features
+## What it does
 
 - **Right-click a video**, or many at once, and pick “Compress for Discord (20 MB)”. A small window in the corner shows how much is left. In Windows 11 the entry is inside “Show more options”.
 - **Paste it.** The finished video is already copied: press Ctrl+V in the chat, or drag it from the small window.
@@ -26,11 +20,16 @@ The installer is not signed, so Windows shows a warning: click **More info**, th
 - Tells you when there is a new version. Once a day it asks GitHub which one is the latest, sends nothing about you, and can be turned off in the settings.
 - In English, Portuguese and Spanish.
 
-## Development
+## How it was made
+
+The window is React in [Tauri](https://tauri.app), the part that talks to Windows is Rust, and FFmpeg does the compression.
+
+To run it, on Windows with Node and Rust:
 
 ```bash
 npm install
 npm run tauri dev
+npm test
 ```
 
 ## Release
