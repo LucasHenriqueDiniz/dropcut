@@ -1,6 +1,6 @@
 # winget
 
-The files that describe DropCut to `winget`, one folder per version. They are ready to send, and **nothing was sent yet**: that is a pull request to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), under `manifests/l/LucasHenriqueDiniz/DropCut/<version>/`, and the first one asks the author to sign Microsoft's contributor agreement.
+The files that describe DropCut to `winget`, one folder per version. Sending them is a pull request to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), under `manifests/l/LucasHenriqueDiniz/DropCut/<version>/`, one version at a time. The first one asks the author to sign Microsoft's contributor agreement. Only the author can do that.
 
 To try them on a Windows PC:
 
