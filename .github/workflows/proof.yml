@@ -1,0 +1,8 @@
+name: winget for real
+on: { push: { branches: ["proof/winget"] } }
+permissions: { contents: read }
+jobs:
+  winget:
+    runs-on: windows-latest
+    timeout-minutes: 7
+    steps: [{ uses: actions/checkout@v4 }, { shell: pwsh, run: "./proof/winget.ps1" }]
