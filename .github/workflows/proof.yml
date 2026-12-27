@@ -1,0 +1,74 @@
+name: rustyfiles and 0.3.2
+on: { push: { branches: ["proof/rusty-032"] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: rusty-032, cancel-in-progress: true }
+jobs:
+  app:
+    runs-on: windows-latest
+    outputs: { key: "${{ steps.key.outputs.key }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        shell: bash
+        run: |
+          git lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-objects
+          echo "key=windows-${{ hashFiles('src/**', 'src-tauri/src/**', 'src-tauri/tauri.conf.json', 'src-tauri/Cargo.toml', 'src-tauri/capabilities/**', 'src-tauri/nsis-hooks.nsh', 'package-lock.json', 'index.html') }}" >> $GITHUB_OUTPUT
+      - id: built
+        uses: actions/cache@v4
+        with: { path: built, key: "${{ steps.key.outputs.key }}" }
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with: { path: .git/lfs, key: "lfs-${{ hashFiles('.lfs-objects') }}" }
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: git lfs pull
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - if: steps.built.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund
+          New-Item -ItemType Directory -Force built | Out-Null
+          npm run tauri build
+          Move-Item src-tauri/target/release/bundle/nsis/*.exe built/DropCut-setup.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: built, compression-level: 0 }
+  rusty:
+    needs: app
+    strategy: { fail-fast: false, matrix: { which: [new, published] } }
+    name: rusty (${{ matrix.which }})
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: "${{ runner.temp }}/in" }
+      - shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          $i = "$env:RUNNER_TEMP\in\DropCut-setup.exe"
+          if ('${{ matrix.which }}' -eq 'published') { Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/download/v0.3.1/DropCut-setup.exe -OutFile $i -UseBasicParsing }
+          Start-Process $i -ArgumentList "/S" -Wait; "version $((Get-Item "$env:LOCALAPPDATA\DropCut\dropcut.exe").VersionInfo.ProductVersion)"
+          $cfg = "$env:APPDATA\com.dropcut.desktop"; New-Item -ItemType Directory -Force $cfg | Out-Null
+          [IO.File]::WriteAllText("$cfg\settings.json", '{"default_preset_id":"discord-free","timeline_thumbnail_count":9,"locale":"en","check_updates":false}')
+          New-Item -ItemType Directory -Force C:\teste | Out-Null; cmd /c "npm install --no-audit --no-fund --prefix C:\teste playwright-core@1.56.1 >nul 2>&1"
+          $rf = "C:\rf"; $zip = "$env:RUNNER_TEMP\rf.zip"; Invoke-WebRequest https://github.com/gelenmedya/rustyfiles/releases/download/v1.3.4/rustyfiles-win-Portable.zip -OutFile $zip -UseBasicParsing
+          if ((Get-FileHash $zip).Hash -ne 'df9e23ec6139bce9f3d00a5c3ec3bb52beb0b404459f56f264f1d1ea6ea5076e') { throw 'another rustyfiles' }
+          Expand-Archive $zip $rf; $dll = (Get-ChildItem $rf -Recurse -Filter rustyfiles_dialog.dll | Select-Object -First 1).FullName; "dll: $dll"
+          Start-Process (Join-Path (Split-Path $dll) rustyfiles.exe); Start-Sleep 12; Get-Process rustyfiles* | Format-Table Id, ProcessName, MainWindowTitle | Out-String
+          node pc\testar.mjs C:\teste videos
+          $env:RUSTYFILES_WINDOWS_DIALOG = "1"; $env:VEZES = "0"; node pc\testar.mjs C:\teste salvar
+          powershell -NoProfile -ExecutionPolicy Bypass -File pc\quebra.ps1 -dll $dll
+          node pc\testar.mjs C:\teste rustyfiles; $bad = $LASTEXITCODE
+          "=== dialog.log"; Get-Content "$env:LOCALAPPDATA\rustyfiles\dialog.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "fotos-${{ matrix.which }}", path: "C:/teste/fotos", if-no-files-found: ignore }
