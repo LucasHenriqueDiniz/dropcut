@@ -1,0 +1,36 @@
+name: Rehearsal of the PC test of 0.3.2
+on: { push: { branches: ["proof/pc-032"] } }
+permissions: { contents: write, actions: read }
+concurrency: { group: pc-032, cancel-in-progress: true }
+jobs:
+  pc:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p "$RUNNER_TEMP/in" && gh release download v0.3.2 -R LucasHenriqueDiniz/dropcut -p DropCut-setup.exe -D "$RUNNER_TEMP/in" && sha256sum "$RUNNER_TEMP/in/DropCut-setup.exe"
+      - shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          $old = "$env:RUNNER_TEMP\old.exe"; Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/download/v0.1.3/DropCut_0.1.3_x64-setup.exe -OutFile $old -UseBasicParsing
+          Start-Process $old -ArgumentList "/S" -Wait
+          $cfg = "$env:APPDATA\com.dropcut.desktop"; New-Item -ItemType Directory -Force $cfg | Out-Null; $u = New-Object Text.UTF8Encoding $false
+          [IO.File]::WriteAllText("$cfg\settings.json", '{"default_output":"same_folder","default_format":"original","keep_audio_default":true,"default_preset_id":"discord-free","auto_open_output_folder":false,"output_filename_template":"{target}mb_{name}","timeline_thumbnail_count":9,"locale":"en"}', $u)
+          [IO.File]::WriteAllText("$cfg\presets.json", '[{"id":"discord-free","label":"10 MB","targetMiB":10,"visible":true,"description":"Discord Free"},{"id":"discord-free-20","label":"20 MB","targetMiB":20,"visible":true,"description":"Discord Free"},{"id":"discord-nitro","label":"50 MB","targetMiB":50,"visible":true,"description":"Nitro Basic"},{"id":"discord-nitro-max","label":"500 MB","targetMiB":500,"visible":true,"description":"Nitro"}]', $u)
+          $rf = "C:\rf"; $zip = "$env:RUNNER_TEMP\rf.zip"; Invoke-WebRequest https://github.com/gelenmedya/rustyfiles/releases/download/v1.3.4/rustyfiles-win-Portable.zip -OutFile $zip -UseBasicParsing
+          if ((Get-FileHash $zip).Hash -ne 'df9e23ec6139bce9f3d00a5c3ec3bb52beb0b404459f56f264f1d1ea6ea5076e') { throw 'another rustyfiles' }
+          Expand-Archive $zip $rf; $dll = (Get-ChildItem $rf -Recurse -Filter rustyfiles_dialog.dll | Select-Object -First 1).FullName
+          Start-Process (Join-Path (Split-Path $dll) rustyfiles.exe); Start-Sleep 12
+          powershell -NoProfile -ExecutionPolicy Bypass -File pc\quebra.ps1 -dll $dll; $env:TROCADA = "1"
+          Set-Clipboard "what was copied before"; $i = "$env:RUNNER_TEMP\in\DropCut-setup.exe"
+          powershell -NoProfile -ExecutionPolicy Bypass -File pc\roteiro.ps1 -pasta C:\teste -instalador $i -sha (Get-FileHash $i).Hash -versao 0.3.2 -limite (Get-Date).AddMinutes(12).ToString('HH:mm')
+          $code = $LASTEXITCODE; $ErrorActionPreference = 'Continue'; "clipboard: $(Get-Clipboard)"; "=== relatorio"; Get-Content C:\teste\relatorio.txt -Encoding UTF8
+          "=== what rustyfiles kept"; $ErrorActionPreference = 'Continue'; Get-ChildItem "$env:LOCALAPPDATA\rustyfiles", "$env:APPDATA\rustyfiles", $rf -Recurse -Include folder_history.json, settings*.toml, *.json -ErrorAction SilentlyContinue | ForEach-Object { "file $($_.FullName) $($_.Length)"; Select-String -Path $_.FullName -Pattern 'teste|last_folder|dropcut' | ForEach-Object { "  $($_.Line.Substring(0, [Math]::Min(300, $_.Line.Length)))" } }
+          "=== dialog.log"; Get-Content "$env:LOCALAPPDATA\rustyfiles\dialog.log" -ErrorAction SilentlyContinue | Select-Object -Last 30; exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pc, path: "C:/teste/fotos" }
