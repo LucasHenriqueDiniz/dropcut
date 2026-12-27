@@ -230,8 +230,14 @@ export const ptBR: TranslationSchema = {
     body: 'Para caber em {target} com essa duração não sobra espaço para o som. O vídeo vai ficar mudo.',
     hint: 'Corte um trecho menor, ou escolha {audioNeeds} ou mais para manter o som.',
   },
+  noWindow: {
+    title: 'A janela de salvar não abriu',
+    body: 'O Windows não abriu a janela que pergunta onde salvar.',
+    hint: 'O DropCut pode salvar {name} na pasta do vídeo. Nada do que está lá é substituído.',
+  },
   exportPrompt: {
     exportAnyway: 'Comprimir mesmo assim',
+    saveThere: 'Salvar nessa pasta',
   },
   whatsNew: {
     title: 'Novidades da versão {version}',
@@ -279,11 +285,14 @@ export const ptBR: TranslationSchema = {
     diskFull: 'O disco está cheio. Libere espaço e exporte de novo.',
     folderMissing: 'A pasta onde o vídeo ia ser salvo não está mais acessível. Confira o disco ou a rede e tente de novo.',
     writeDenied: 'O Windows não deixou o DropCut salvar nessa pasta. Escolha outra.',
+    fileWindow: 'O Windows não abriu a janela de escolher arquivo. Arraste o vídeo para a primeira tela do DropCut.',
   },
   videoFiles: {
     unsupported: 'Arquivo não suportado. Solte um vídeo ({formats}).',
   },
   releaseNotes: {
+    v0_3_2_window: 'Quando o Windows não abre a janela de salvar, o DropCut avisa e pode salvar na pasta do vídeo.',
+    v0_3_2_twice: 'Dois cliques rápidos em Comprimir não abrem mais duas janelas de salvar.',
     v0_3_1_keyboard: 'Dá para usar o DropCut inteiro sem mouse: o teclado não se perde mais quando um vídeo abre ou a tela muda.',
     v0_3_1_marks: 'Na linha do tempo, I começa o trecho na linha branca, O termina ali e Espaço toca. As setas também andam com o trecho inteiro.',
     v0_3_1_reader: 'Leitores de tela dizem o que abriu, o que mudou e onde o vídeo parou.',

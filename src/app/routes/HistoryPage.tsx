@@ -5,6 +5,7 @@ import { PageTitle } from '../../components/layout/PageTitle';
 import { CopyButton, FolderButton, when } from '../../components/workspace/Home';
 import { Savings, Town } from '../../components/Savings';
 import { chooseVideo } from '../../lib/chooseVideo';
+import { errorText, toAppError } from '../../lib/exportProgress';
 import { focusScreen } from '../../lib/focus';
 import { fileName, formatBytes, formatLength, shortName } from '../../lib/format';
 import { clearHistory } from '../../lib/tauri';
@@ -41,7 +42,7 @@ export function HistoryPage() {
   const another = () => {
     chooseVideo(t).then((path) => {
       if (path) navigate('/', { state: { open: path } });
-    }).catch(console.error);
+    }).catch((reason) => setProblem(errorText(t, toAppError(reason))));
   };
 
   const fullDate = (value: string) => {

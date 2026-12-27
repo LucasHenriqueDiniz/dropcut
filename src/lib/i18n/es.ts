@@ -230,8 +230,14 @@ export const es: TranslationSchema = {
     body: 'Para caber en {target} con esta duración no queda espacio para el sonido. El video quedará mudo.',
     hint: 'Corta una parte más corta, o elige {audioNeeds} o más para mantener el sonido.',
   },
+  noWindow: {
+    title: 'La ventana de guardar no se abrió',
+    body: 'Windows no abrió la ventana que pregunta dónde guardar.',
+    hint: 'DropCut puede guardar {name} en la carpeta del video. No se reemplaza nada de lo que hay ahí.',
+  },
   exportPrompt: {
     exportAnyway: 'Comprimir igual',
+    saveThere: 'Guardar en esa carpeta',
   },
   whatsNew: {
     title: 'Novedades de la versión {version}',
@@ -279,11 +285,14 @@ export const es: TranslationSchema = {
     diskFull: 'El disco está lleno. Libera espacio y exporta de nuevo.',
     folderMissing: 'La carpeta donde se iba a guardar el vídeo ya no está disponible. Revisa el disco o la red e inténtalo de nuevo.',
     writeDenied: 'Windows no dejó que DropCut guardara en esta carpeta. Elige otra.',
+    fileWindow: 'Windows no abrió la ventana para elegir un archivo. Arrastra el video a la primera pantalla de DropCut.',
   },
   videoFiles: {
     unsupported: 'Archivo no compatible. Suelta un video ({formats}).',
   },
   releaseNotes: {
+    v0_3_2_window: 'Cuando Windows no abre la ventana de guardar, DropCut lo avisa y puede guardar en la carpeta del video.',
+    v0_3_2_twice: 'Dos clics rápidos en Comprimir ya no abren dos ventanas de guardar.',
     v0_3_1_keyboard: 'Puedes usar todo DropCut sin ratón: el teclado ya no se pierde cuando se abre un video o cambia la pantalla.',
     v0_3_1_marks: 'En la línea de tiempo, I empieza el fragmento en la línea blanca, O lo termina ahí y Espacio reproduce. Las flechas también mueven el fragmento entero.',
     v0_3_1_reader: 'Los lectores de pantalla dicen qué se abrió, qué cambió y dónde se detuvo el video.',

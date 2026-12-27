@@ -26,6 +26,13 @@ export const cancelExport = () => invoke<boolean>('cancel_export');
 export const suggestOutputPath = (inputPath: string, targetMib: number) =>
   invoke<string>('suggest_output_path', { inputPath, targetMib });
 
+/** The windows of Windows that ask for a file. Nothing when the person gives up. */
+export const askForVideo = (filterName: string, extensions: readonly string[]) =>
+  invoke<string | null>('ask_for_video', { filterName, extensions });
+
+export const askWhereToSave = (filterName: string, suggested: string) =>
+  invoke<string | null>('ask_where_to_save', { filterName, suggested });
+
 export const generateVideoThumbnails = (inputPath: string, durationSeconds: number, thumbnailCount?: number) =>
   invoke<string[]>('generate_video_thumbnails', { inputPath, durationSeconds, thumbnailCount });
 

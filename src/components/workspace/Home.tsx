@@ -107,15 +107,17 @@ type Props = {
   selected?: ClipPreset;
   onSize: (id: string) => void;
   onSelect: (path: string) => void;
+  onProblem: (error: unknown) => void;
 };
 
 /** Nothing open yet: where to drop a video, and the last ones that are ready. */
-export function Home({ presets, allPresets, selected, onSize, onSelect }: Props) {
+export function Home({ presets, allPresets, selected, onSize, onSelect, onProblem }: Props) {
   const { t } = useLocale();
   useFocusOnArrival();
-  const choose = async () => {
-    const path = await chooseVideo(t);
-    if (path) onSelect(path);
+  const choose = () => {
+    chooseVideo(t).then((path) => {
+      if (path) onSelect(path);
+    }).catch(onProblem);
   };
   const [before, after] = selected ? t(LEADS[discordLimit(selected.targetMiB)]).split('{size}') : ['', ''];
 
@@ -125,7 +127,7 @@ export function Home({ presets, allPresets, selected, onSize, onSelect }: Props)
         <div className="say">
           <h1 tabIndex={-1} data-screen-start>{t('home.title')}</h1>
           {selected && <p>{before}<b>{selected.label}</b>{after}</p>}
-          <button type="button" className="main" onClick={() => void choose()}><Plus size={23} />{t('home.choose')}</button>
+          <button type="button" className="main" onClick={choose}><Plus size={23} />{t('home.choose')}</button>
         </div>
         <div className="pile" aria-hidden>
           <img src="/bench/cat.svg" alt="" draggable={false} />

@@ -10,6 +10,7 @@ mod errors;
 mod export_queue;
 mod export_slot;
 mod ffmpeg;
+mod file_window;
 mod frame;
 mod history;
 mod launch;
@@ -65,6 +66,8 @@ pub fn run(args: Vec<String>) {
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder.on_window_event(rest::when_minimized);
+    #[cfg(not(windows))]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
 
     builder
         .plugin(
@@ -72,7 +75,6 @@ pub fn run(args: Vec<String>) {
                 .level(log::LevelFilter::Info)
                 .build(),
         )
-        .plugin(tauri_plugin_dialog::init())
         .manage(OpenedWith(Mutex::new(opened_with)))
         .manage(batch::Batch::default())
         .manage(export_slot::ExportSlot::default())
@@ -133,6 +135,8 @@ pub fn run(args: Vec<String>) {
             commands::open_in_editor,
             commands::cancel_export,
             commands::suggest_output_path,
+            commands::ask_for_video,
+            commands::ask_where_to_save,
             commands::load_history,
             commands::clear_history,
             commands::check_health,

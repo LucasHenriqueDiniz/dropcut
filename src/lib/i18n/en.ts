@@ -231,8 +231,14 @@ export const en = {
     body: 'To fit {target} at this length there is no room left for sound. The video will be silent.',
     hint: 'Cut a shorter part, or pick {audioNeeds} or more to keep the sound.',
   },
+  noWindow: {
+    title: 'The save window did not open',
+    body: 'Windows did not open the window that asks where to save.',
+    hint: 'DropCut can save {name} in the folder of the video. Nothing there is replaced.',
+  },
   exportPrompt: {
     exportAnyway: 'Compress anyway',
+    saveThere: 'Save in that folder',
   },
   whatsNew: {
     title: 'What’s new in {version}',
@@ -280,11 +286,14 @@ export const en = {
     diskFull: 'The disk is full. Free up some space and export again.',
     folderMissing: 'The folder for the new video is not there anymore. Check the drive or the network and try again.',
     writeDenied: 'Windows did not let DropCut save in this folder. Pick another one.',
+    fileWindow: 'Windows did not open the window to pick a file. Drag the video to the first screen of DropCut.',
   },
   videoFiles: {
     unsupported: 'Unsupported file. Drop a video ({formats}).',
   },
   releaseNotes: {
+    v0_3_2_window: 'When Windows does not open the save window, DropCut says so and can save in the folder of the video.',
+    v0_3_2_twice: 'Two quick clicks on Compress no longer open two save windows.',
     v0_3_1_keyboard: 'You can use all of DropCut without a mouse: the keyboard no longer gets lost when a video opens or the screen changes.',
     v0_3_1_marks: 'In the timeline, I starts the clip at the white line, O ends it there and Space plays. The arrow keys move the whole clip too.',
     v0_3_1_reader: 'Screen readers say what opened, what changed and where the video stopped.',

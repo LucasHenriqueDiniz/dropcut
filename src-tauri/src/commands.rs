@@ -4,6 +4,7 @@ use crate::context_menu;
 use crate::errors::DropCutError;
 use crate::export_slot::ExportSlot;
 use crate::ffmpeg;
+use crate::file_window::{self, Ask};
 use crate::frame::FrameShape;
 use crate::history::HistoryEntry;
 use crate::log_util::emit_log;
@@ -235,6 +236,26 @@ pub async fn start_encode(
 #[tauri::command]
 pub fn cancel_export(slot: State<ExportSlot>) -> bool {
     slot.cancel()
+}
+
+/// The window of Windows to pick a video. Nothing when the person gives up.
+#[tauri::command]
+pub async fn ask_for_video(
+    window: WebviewWindow,
+    filter_name: String,
+    extensions: Vec<String>,
+) -> Result<Option<String>, DropCutError> {
+    file_window::ask(window, Ask::Video { extensions }, filter_name).await
+}
+
+/// The window of Windows to pick where the export goes. Nothing when the person gives up.
+#[tauri::command]
+pub async fn ask_where_to_save(
+    window: WebviewWindow,
+    filter_name: String,
+    suggested: PathBuf,
+) -> Result<Option<String>, DropCutError> {
+    file_window::ask(window, Ask::WhereToSave { suggested }, filter_name).await
 }
 
 /// Name the save dialog opens with, built by the same rules the right-click

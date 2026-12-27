@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { save } from '@tauri-apps/plugin-dialog';
 import { TriangleAlert, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Modal } from '../../components/ui/Modal';
@@ -20,6 +19,7 @@ import { useLocale } from '../../lib/locale';
 import { usePresets } from '../../lib/PresetProvider';
 import { useSettings } from '../../lib/SettingsProvider';
 import {
+  askWhereToSave,
   estimateExport,
   generateVideoThumbnails,
   longestClips,
@@ -36,7 +36,8 @@ const MIB = 1024 * 1024;
 type Question =
   | { kind: 'alreadyFits'; target: number }
   | { kind: 'wontFit'; target: number; smallestBytes: number }
-  | { kind: 'audioDropped'; target: number; audioNeedsMib: number };
+  | { kind: 'audioDropped'; target: number; audioNeedsMib: number }
+  | { kind: 'noWindow'; target: number; outputPath: string };
 
 /** What the window looks like while a video is being read. */
 function Opening() {
@@ -370,20 +371,24 @@ export function WorkspacePage() {
     void startExport(target);
   };
 
+  const exportTo = (outputPath: string, size: number) => {
+    if (!metadata) return;
+    videoRef.current?.pause();
+    begin({ inputPath: metadata.path, outputPath, target: size, startSeconds: start, endSeconds: end, format, keepAudio }, metadata.size_bytes);
+  };
+
   const startExport = async (size: number) => {
     if (!metadata) return;
+    let suggested = '';
     try {
-      const outputPath = await save({
-        defaultPath: await suggestOutputPath(metadata.path, size),
-        filters: [{ name: t('editor.saveFilter'), extensions: ['mp4'] }],
-      });
-      if (!outputPath) return;
-
-      videoRef.current?.pause();
-      begin({ inputPath: metadata.path, outputPath, target: size, startSeconds: start, endSeconds: end, format, keepAudio }, metadata.size_bytes);
-    } catch (error) {
+      suggested = await suggestOutputPath(metadata.path, size);
+      const outputPath = await askWhereToSave(t('editor.saveFilter'), suggested);
+      if (outputPath) exportTo(outputPath, size);
+    } catch (reason) {
+      const error = toAppError(reason);
       console.error('The save window failed', error);
-      setNotice(errorText(t, toAppError(error)));
+      if (error.code === 'fileWindow') setQuestion({ kind: 'noWindow', target: size, outputPath: suggested });
+      else setNotice(errorText(t, error));
     }
   };
 
@@ -392,6 +397,7 @@ export function WorkspacePage() {
     size: formatBytes(metadata?.size_bytes ?? 0, locale),
     smallest: question.kind === 'wontFit' ? formatBytes(question.smallestBytes, locale) : '',
     audioNeeds: question.kind === 'audioDropped' ? `${Math.round(question.audioNeedsMib)} MB` : '',
+    name: question.kind === 'noWindow' ? question.outputPath.split(/[\\/]/).pop() ?? '' : '',
   };
 
   const shape = format === 'landscape' ? 16 / 9 : format === 'vertical' ? 9 / 16 : metadata ? metadata.width / metadata.height : 16 / 9;
@@ -401,7 +407,7 @@ export function WorkspacePage() {
   if (isProbing) {
     screen = <Opening />;
   } else if (!metadata) {
-    screen = <Home presets={shown} allPresets={presets} selected={selected} onSize={handleSize} onSelect={(path) => void handleSelectVideo(path)} />;
+    screen = <Home presets={shown} allPresets={presets} selected={selected} onSize={handleSize} onSelect={(path) => void handleSelectVideo(path)} onProblem={(error) => setNotice(errorText(t, toAppError(error)))} />;
   } else {
     screen = (
       <>
@@ -519,10 +525,11 @@ export function WorkspacePage() {
                 className="main"
                 onClick={() => {
                   setQuestion(null);
-                  void startExport(question.target);
+                  if (question.kind === 'noWindow') exportTo(question.outputPath, question.target);
+                  else void startExport(question.target);
                 }}
               >
-                {t('exportPrompt.exportAnyway')}
+                {t(question.kind === 'noWindow' ? 'exportPrompt.saveThere' : 'exportPrompt.exportAnyway')}
               </button>
             </div>
           </>
