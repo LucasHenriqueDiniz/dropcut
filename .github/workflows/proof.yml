@@ -1,0 +1,15 @@
+name: The save window, step by step
+on: { push: { branches: ["proof/janela"] } }
+permissions: { contents: read }
+jobs:
+  steps:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force C:\t | Out-Null
+          "--- sem mostrar"; powershell -NoProfile -ExecutionPolicy Bypass -File janela\janela.ps1 C:\t
+          "--- mostrando"; powershell -NoProfile -ExecutionPolicy Bypass -File janela\janela.ps1 C:\t -mostrar
