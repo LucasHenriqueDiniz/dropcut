@@ -68,6 +68,7 @@ const TRANSLATED_ERRORS = [
   'diskFull',
   'folderMissing',
   'writeDenied',
+  'fileWindow',
 ] as const;
 
 /** Plain words for the errors people can act on, and the raw message for the rest. */
