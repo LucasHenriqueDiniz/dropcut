@@ -5,6 +5,8 @@ type Props = {
   open: boolean;
   /** The name of the dialog for screen readers, usually its title. */
   label: string;
+  /** The id of the words that say what it is about, read aloud when it opens. */
+  describedBy?: string;
   onClose?: () => void;
   className?: string;
 };
@@ -14,7 +16,7 @@ type Props = {
  * cannot be dismissed by Escape or by clicking outside, which is what the first
  * tour wants.
  */
-export function Modal({ open, label, onClose, className = '', children }: PropsWithChildren<Props>) {
+export function Modal({ open, label, describedBy, onClose, className = '', children }: PropsWithChildren<Props>) {
   const panelRef = useRef<HTMLDivElement>(null);
   useDialogFocus(panelRef, open);
 
@@ -34,7 +36,7 @@ export function Modal({ open, label, onClose, className = '', children }: PropsW
   return (
     <div className="over">
       <div className="shade" onClick={onClose} aria-hidden />
-      <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} className={`sheet ${className}`}>
+      <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} aria-describedby={describedBy} className={`sheet ${className}`}>
         {children}
       </div>
     </div>

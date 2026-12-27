@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { LocaleProvider } from './lib/LocaleProvider';
+import { stopBrowserKeys } from './lib/browserKeys';
 import './styles/globals.css';
 import './styles/bench.css';
 
@@ -26,6 +27,8 @@ async function start(root: HTMLElement) {
     });
   });
 }
+
+if (import.meta.env.PROD) stopBrowserKeys();
 
 const root = document.getElementById('app');
 if (root) {

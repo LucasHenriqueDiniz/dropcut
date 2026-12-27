@@ -126,6 +126,20 @@ test('it waits while the mouse is on it, but not for a mouse that nobody moves',
   assert.equal(await resting.wasAsked('plugin:window|close'), 1);
 });
 
+test('it waits while the keyboard is on one of its buttons', async () => {
+  const { page, wasAsked } = await open([item('zombie', 'encoding', 90)]);
+  await tell(page, [done('zombie')]);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Show in the folder');
+  await page.clock.runFor(20_000);
+  assert.equal(await wasAsked('plugin:window|close'), 0);
+  await page.keyboard.press('Enter');
+  assert.equal(await wasAsked('open_export_folder'), 1);
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.clock.runFor(7500);
+  assert.equal(await wasAsked('plugin:window|close'), 1);
+});
+
 test('the finished video can be dragged out, once per drag', async () => {
   const { page, wasAsked } = await open([item('zombie', 'encoding', 90)]);
   await tell(page, [done('zombie')]);

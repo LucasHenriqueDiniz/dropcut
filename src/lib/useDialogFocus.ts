@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react';
+import { focusScreen } from './focus';
 
 const STOPS = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex="0"]';
 
@@ -26,7 +27,8 @@ export function useDialogFocus(panelRef: RefObject<HTMLElement | null>, open: bo
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
+      if (before instanceof HTMLElement && before.isConnected && before !== document.body) before.focus();
+      else focusScreen();
     };
   }, [open, panelRef]);
 }

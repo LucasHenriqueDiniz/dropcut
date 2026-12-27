@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, FolderOpen, Plus, X } from 'lucide-react';
 import { Sleeper } from './Skater';
@@ -7,6 +7,7 @@ import { Savings } from '../Savings';
 import { menuLine } from '../WindowsMenu';
 import { chooseVideo } from '../../lib/chooseVideo';
 import { discordLimit, mainPreset, type ClipPreset } from '../../lib/presets';
+import { useFocusOnArrival } from '../../lib/focus';
 import { fileName, formatBytes, shortName } from '../../lib/format';
 import { useCopy, useExports } from '../../lib/useExports';
 import { useLocale } from '../../lib/locale';
@@ -77,17 +78,25 @@ function Tip({ presets }: { presets: ClipPreset[] }) {
   const { t } = useLocale();
   const { settings } = useSettings();
   const [installed, setInstalled] = useState<boolean | null>(null);
+  const words = useRef<HTMLParagraphElement>(null);
   const main = mainPreset(presets, settings.menu_preset_id);
 
   useEffect(() => {
     isContextMenuInstalled().then(setInstalled).catch(console.error);
   }, []);
 
+  const turnOn = async () => {
+    const isThere = await setContextMenu(true);
+    // The button goes away, and the new words say what it did.
+    if (isThere) words.current?.focus();
+    setInstalled(isThere);
+  };
+
   if (installed === null || !main) return null;
   return (
     <div className="tip">
-      <p><b>{t('home.tipTitle')}</b> {installed ? t('home.tip', { line: menuLine(main, t) }) : t('home.tipOff')}</p>
-      {!installed && <button type="button" onClick={() => setContextMenu(true).then(setInstalled).catch(console.error)}>{t('home.tipTurnOn')}</button>}
+      <p ref={words} tabIndex={-1}><b>{t('home.tipTitle')}</b> {installed ? t('home.tip', { line: menuLine(main, t) }) : t('home.tipOff')}</p>
+      {!installed && <button type="button" onClick={() => turnOn().catch(console.error)}>{t('home.tipTurnOn')}</button>}
     </div>
   );
 }
@@ -103,6 +112,7 @@ type Props = {
 /** Nothing open yet: where to drop a video, and the last ones that are ready. */
 export function Home({ presets, allPresets, selected, onSize, onSelect }: Props) {
   const { t } = useLocale();
+  useFocusOnArrival();
   const choose = async () => {
     const path = await chooseVideo(t);
     if (path) onSelect(path);
@@ -113,7 +123,7 @@ export function Home({ presets, allPresets, selected, onSize, onSelect }: Props)
     <main className="home">
       <section className="drop">
         <div className="say">
-          <h1>{t('home.title')}</h1>
+          <h1 tabIndex={-1} data-screen-start>{t('home.title')}</h1>
           {selected && <p>{before}<b>{selected.label}</b>{after}</p>}
           <button type="button" className="main" onClick={() => void choose()}><Plus size={23} />{t('home.choose')}</button>
         </div>

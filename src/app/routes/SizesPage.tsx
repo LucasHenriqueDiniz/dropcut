@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Crown, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { PageTitle } from '../../components/layout/PageTitle';
 import { Switch } from '../../components/ui/Switch';
@@ -35,7 +36,7 @@ function Capacity({ preset }: { preset: ClipPreset }) {
 
   const longest = seconds?.at(-1) || 1;
   return (
-    <section className="capacity">
+    <section className="capacity" aria-live="polite" aria-busy={!seconds}>
       <h2>{t('sizes.fits', { size: preset.label })}</h2>
       <dl>
         {HEIGHTS.map((height, index) => {
@@ -106,16 +107,40 @@ export function SizesPage() {
   const { settings, change } = useSettings();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const list = useRef<HTMLUListElement>(null);
 
   const main = mainPreset(presets, settings.menu_preset_id);
   const inLine = main ? [main, ...presets.filter((preset) => preset.id !== main.id).sort(bySize)] : [];
   const selected = presets.find((preset) => preset.id === selectedId) ?? main;
   const editing = presets.find((preset) => preset.id === editingId) ?? null;
 
+  // What the keyboard is on goes away with each of these, so it goes on from the size itself.
+  const focusSize = (id = '', part = '.crate') => list.current?.querySelector<HTMLElement>(`[data-size="${CSS.escape(id)}"] ${part}`)?.focus();
+
   const save = (preset: ClipPreset) => {
-    if (editing) updatePreset(editing.id, preset);
-    else addPreset(preset);
-    setSelectedId(preset.id);
+    flushSync(() => {
+      if (editing) updatePreset(editing.id, preset);
+      else addPreset(preset);
+      setSelectedId(preset.id);
+      setEditingId(null);
+    });
+    focusSize(preset.id);
+  };
+
+  const makeMain = (preset: ClipPreset) => {
+    focusSize(preset.id);
+    morph(() => void change({ menu_preset_id: preset.id }));
+  };
+
+  const remove = (preset: ClipPreset) => {
+    const index = inLine.indexOf(preset);
+    focusSize((inLine[index + 1] ?? inLine[index - 1])?.id);
+    deletePreset(preset.id);
+    if (editingId === preset.id) setEditingId(null);
+  };
+
+  const cancelEdit = () => {
+    focusSize(editingId ?? undefined, '.edit');
     setEditingId(null);
   };
 
@@ -126,12 +151,12 @@ export function SizesPage() {
       </PageTitle>
       <p className="intro">{t('sizes.intro')}</p>
 
-      <ul className="crates">
+      <ul ref={list} className="crates">
         {inLine.map((preset) => {
           const isMain = preset.id === main?.id;
           const isPlain = preset.label === `${preset.targetMiB} MB`;
           return (
-            <li key={preset.id} className={preset.id === selected?.id ? 'on' : ''} style={{ viewTransitionName: `size-${preset.id.replace(/\W/g, '-')}` }}>
+            <li key={preset.id} data-size={preset.id} className={preset.id === selected?.id ? 'on' : ''} style={{ viewTransitionName: `size-${preset.id.replace(/\W/g, '-')}` }}>
               <button type="button" className="crate" aria-pressed={preset.id === selected?.id} onClick={() => setSelectedId(preset.id)}>
                 {isMain && <em><Crown size={17} />{t('sizes.main')}</em>}
                 {!isMain && !isPlain && <em>{preset.label}</em>}
@@ -140,9 +165,9 @@ export function SizesPage() {
               </button>
               <Switch label={t('sizes.shown')} name={t('sizes.shownAria', { name: preset.label })} checked={preset.visible} onChange={(visible) => updatePreset(preset.id, { visible })} />
               <div className="tools">
-                <button type="button" disabled={isMain || !preset.visible} aria-label={t('sizes.makeMainAria', { name: preset.label })} title={t('sizes.makeMain')} onClick={() => morph(() => void change({ menu_preset_id: preset.id }))}><Crown size={19} /></button>
-                <button type="button" aria-label={t('sizes.edit', { name: preset.label })} title={t('sizes.edit', { name: preset.label })} onClick={() => setEditingId(preset.id)}><Pencil size={18} /></button>
-                <button type="button" disabled={!preset.id.startsWith('custom-')} aria-label={t('sizes.remove', { name: preset.label })} title={t('sizes.remove', { name: preset.label })} onClick={() => { deletePreset(preset.id); if (editingId === preset.id) setEditingId(null); }}><Trash2 size={18} /></button>
+                <button type="button" disabled={isMain || !preset.visible} aria-label={t('sizes.makeMainAria', { name: preset.label })} title={t('sizes.makeMain')} onClick={() => makeMain(preset)}><Crown size={19} /></button>
+                <button type="button" className="edit" aria-label={t('sizes.edit', { name: preset.label })} title={t('sizes.edit', { name: preset.label })} onClick={() => setEditingId(preset.id)}><Pencil size={18} /></button>
+                <button type="button" disabled={!preset.id.startsWith('custom-')} aria-label={t('sizes.remove', { name: preset.label })} title={t('sizes.remove', { name: preset.label })} onClick={() => remove(preset)}><Trash2 size={18} /></button>
               </div>
             </li>
           );
@@ -151,7 +176,7 @@ export function SizesPage() {
 
       <div className="floor">
         {selected && <Capacity preset={selected} />}
-        <SizeForm editing={editing} onSave={save} onCancel={() => setEditingId(null)} />
+        <SizeForm editing={editing} onSave={save} onCancel={cancelEdit} />
       </div>
     </main>
   );

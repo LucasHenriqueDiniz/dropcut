@@ -15,9 +15,9 @@ export function WhatsNewModal({ open, notes, onClose }: Props) {
   const title = t('whatsNew.title', { version: notes[0].version });
 
   return (
-    <Modal open={open} label={title} onClose={onClose} className="wide">
+    <Modal open={open} label={title} describedBy="news" onClose={onClose} className="wide">
       <h2>{title}</h2>
-      <div className="news">
+      <div id="news" className="news">
         {notes.map((note) => (
           <section key={note.version}>
             {notes.length > 1 && <h3>{note.version}</h3>}

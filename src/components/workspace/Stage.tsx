@@ -32,8 +32,10 @@ export const Stage = forwardRef<HTMLVideoElement, Props>(function Stage(props, r
   return (
     <main className={`stage ${dimmed ? 'dimmed' : ''}`} style={{ '--shape': shape } as CSSProperties}>
       <div className="picture">
+        {/* Every control of it is a button of ours. Windows tells screen readers that it cannot be played. */}
         <video
           ref={ref}
+          aria-hidden
           src={src}
           onClick={dimmed ? undefined : props.onTogglePlay}
           onTimeUpdate={(event) => props.onTimeUpdate(event.currentTarget.currentTime)}

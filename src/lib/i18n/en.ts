@@ -90,8 +90,10 @@ export const en = {
     back: 'Back 5 seconds',
     forward: 'Forward 5 seconds',
     range: '{start} to {end}',
+    openAria: '{name} is open',
+    pieceAria: 'The whole clip',
     sharpUntil: '{height}p up to here',
-    dragHint: 'Drag the yellow ends to cut. The arrow keys move one frame, and one second with Shift.',
+    dragHint: 'Drag the yellow ends to cut. The arrow keys move one frame, and one second with Shift. Space plays, I starts the clip at the white line and O ends it there.',
   },
   working: {
     title: 'Compressing to {size}',
@@ -283,6 +285,11 @@ export const en = {
     unsupported: 'Unsupported file. Drop a video ({formats}).',
   },
   releaseNotes: {
+    v0_3_1_keyboard: 'You can use all of DropCut without a mouse: the keyboard no longer gets lost when a video opens or the screen changes.',
+    v0_3_1_marks: 'In the timeline, I starts the clip at the white line, O ends it there and Space plays. The arrow keys move the whole clip too.',
+    v0_3_1_reader: 'Screen readers say what opened, what changed and where the video stopped.',
+    v0_3_1_reload: 'F5 and Ctrl+R no longer throw away the open video and its cut.',
+    v0_3_1_menu: 'Coming from 0.1.2 or older, the right-click menu offers 20 MB as soon as you install.',
     v0_3_0_look: 'The whole app has a new look: drop the video, pick the size, done.',
     v0_3_0_menu: 'The right-click menu has the Discord size first and the others inside DropCut. It is there as soon as you install.',
     v0_3_0_many: 'Pick many videos at once: they all go in one small window, one after the other.',

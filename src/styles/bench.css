@@ -26,6 +26,9 @@
 body { overflow: hidden; background: var(--bg); color: var(--text); font: 550 16.5px/1.35 Figtree, 'Segoe UI', sans-serif; user-select: none; }
 :focus-visible { outline: 3px solid var(--sunny); outline-offset: 3px; }
 
+/* These take the keyboard to be read aloud, but there is nothing to press in them. */
+:is(h1, .timeline, .tip p):focus-visible { outline: 0; }
+
 .bench { position: relative; display: flex; flex-direction: column; height: 100vh; min-width: 900px; overflow: hidden; }
 .bench h1, .bench h2, .bench h3 { font-family: var(--display); font-weight: 820; letter-spacing: -0.02em; line-height: 1.04; text-wrap: balance; }
 .bench b { font-weight: 750; }
@@ -197,7 +200,7 @@ body { overflow: hidden; background: var(--bg); color: var(--text); font: 550 16
 .grip.end { margin-left: 0; border-radius: 0 12px 12px 0; }
 .grip::before { content: ''; position: absolute; inset: 0 -2px 0 -12px; }
 .grip.end::before { inset: 0 -12px 0 -2px; }
-.grip:focus-visible { outline: 4px solid #fff; outline-offset: 0; }
+.grip:focus-visible, .range:focus-visible, .range:focus-visible ~ .grip { outline: 4px solid #fff; outline-offset: 0; }
 .needle { position: absolute; z-index: 2; inset-block: -13px; width: 4px; margin-left: -2px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px var(--ink); cursor: ew-resize; }
 .needle::before { content: ''; position: absolute; left: 50%; top: -5px; width: 16px; height: 16px; translate: -50% 0; border-radius: 6px; background: #fff; box-shadow: 0 0 0 2px var(--ink); }
 .needle::after { content: ''; position: absolute; left: 50%; top: -10px; width: 26px; height: 26px; translate: -50% 0; }

@@ -1,5 +1,6 @@
 import { ArrowUpCircle, X } from 'lucide-react';
 import { useUpdateNotice } from '../../lib/useUpdateNotice';
+import { focusScreen } from '../../lib/focus';
 import { useTranslation } from '../../lib/locale';
 import { openExternalLink } from '../../lib/tauri';
 
@@ -16,7 +17,7 @@ export function UpdateBanner() {
         <b>{t('update.title', { version: update.version })}</b> {update.changes.join(' • ')}
       </p>
       <button type="button" className="open" onClick={() => openExternalLink('releases').catch(console.error)}>{t('update.open')}</button>
-      <button type="button" onClick={dismiss} aria-label={t('update.dismiss')} title={t('update.dismiss')}><X size={19} /></button>
+      <button type="button" onClick={() => { focusScreen(); dismiss(); }} aria-label={t('update.dismiss')} title={t('update.dismiss')}><X size={19} /></button>
     </aside>
   );
 }

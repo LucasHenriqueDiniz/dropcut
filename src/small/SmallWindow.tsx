@@ -207,8 +207,13 @@ export function SmallWindow() {
     const isCancelled = phase === 'cancelled';
     // Whoever cancelled has the mouse on the button, and wants it gone.
     if (isWorking || bad.length > 0 || (isHovered && !isCancelled) || isDragging) return;
-    const timer = window.setTimeout(() => void close(), isCancelled ? CLOSE_CANCELLED_AFTER_MS : CLOSE_AFTER_MS);
-    return () => window.clearTimeout(timer);
+    const timer = window.setInterval(() => {
+      // The keyboard on one of its buttons holds it, as the mouse does.
+      if (!isCancelled && document.hasFocus() && document.activeElement?.matches('button:focus-visible')) return;
+      window.clearInterval(timer);
+      void close();
+    }, isCancelled ? CLOSE_CANCELLED_AFTER_MS : CLOSE_AFTER_MS);
+    return () => window.clearInterval(timer);
   }, [bad.length, close, isDragging, isHovered, isWorking, phase]);
 
   const item = items[Math.min(index, items.length - 1)];

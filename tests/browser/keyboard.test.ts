@@ -12,7 +12,7 @@ const CLIP = `data:video/webm;base64,${readFileSync(new URL('./clip.webm', impor
 const FRAME = 1 / 60;
 
 type Asked = { command: string; args: Record<string, unknown> };
-type Options = { locale?: string; intro?: 'done' | 'first'; sizeBytes?: number; playsEverywhere?: boolean };
+type Options = { locale?: string; intro?: 'done' | 'first'; sizeBytes?: number; playsEverywhere?: boolean; busy?: boolean };
 
 let server: PreviewServer;
 let browser: Browser;
@@ -28,13 +28,13 @@ after(async () => {
 });
 
 /** Runs inside the page, before the app does. */
-function standIn({ clip, locale, intro, sizeBytes, playsEverywhere }: { clip: string } & Required<Options>) {
+function standIn({ clip, locale, intro, sizeBytes, playsEverywhere, busy }: { clip: string } & Required<Options>) {
   const asked: Asked[] = [];
   const callbacks = new Map<number, (event: unknown) => void>();
   const listeners = new Map<string, number[]>();
   let settings: Record<string, unknown> = {
     default_output: 'same_folder', default_format: 'original', keep_audio_default: true, default_preset_id: 'discord-free-20',
-    auto_open_output_folder: false, output_filename_template: '{target}mb_{name}', timeline_thumbnail_count: 12, locale, check_updates: false,
+    auto_open_output_folder: false, output_filename_template: '{target}mb_{name}', timeline_thumbnail_count: 12, locale, check_updates: busy,
     copy_when_done: true, menu_preset_id: 'discord-free-20',
   };
   const answers: Record<string, (args: Record<string, never>) => unknown> = {
@@ -50,9 +50,12 @@ function standIn({ clip, locale, intro, sizeBytes, playsEverywhere }: { clip: st
     load_presets: () => [
       ['discord-free', '10 MB', 10], ['discord-free-20', '20 MB', 20], ['discord-nitro', '50 MB', 50], ['discord-nitro-max', '500 MB', 500],
     ].map(([id, label, targetMiB]) => ({ id, label, targetMiB, visible: true, description: '' })),
-    load_history: () => [],
+    load_history: () => (busy ? ['cat', 'zombie'] : []).map((name) => ({
+      id: name, createdAt: new Date().toISOString(), inputPath: `C:\\Videos\\${name}.mp4`, outputPath: `C:\\Videos\\20mb_${name}.mp4`,
+      inputSizeBytes: 4e8, outputSizeBytes: 2e7, compressionRatio: 0.95, durationSeconds: 20,
+    })),
     check_health: () => ({ ffmpeg: { found: true }, ffprobe: { found: true } }),
-    is_context_menu_installed: () => true,
+    is_context_menu_installed: () => !busy,
     set_context_menu: ({ enabled }) => enabled,
     generate_video_thumbnails: () => [],
     suggest_output_path: () => 'C:\\Videos\\20mb_clip.mp4',
@@ -87,13 +90,14 @@ function standIn({ clip, locale, intro, sizeBytes, playsEverywhere }: { clip: st
   if (intro === 'done') localStorage.setItem('dropcut.onboarding.v1', 'done');
 }
 
-async function open(path = '/', { locale = 'en', intro = 'done', sizeBytes = 400 * 1024 * 1024, playsEverywhere = false }: Options = {}) {
+async function open(path = '/', { locale = 'en', intro = 'done', sizeBytes = 400 * 1024 * 1024, playsEverywhere = false, busy = false }: Options = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   page.setDefaultTimeout(8000);
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(String(error)));
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
-  await page.addInitScript(standIn, { clip: CLIP, locale, intro, sizeBytes, playsEverywhere });
+  await page.addInitScript(standIn, { clip: CLIP, locale, intro, sizeBytes, playsEverywhere, busy });
+  await page.route('https://api.github.com/**', (route) => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { tag_name: 'v9.9.9', draft: false, prerelease: false, body: '## English\n\n- Something new.' } }));
   await page.goto(new URL(path, server.resolvedUrls!.local[0]).href);
   await page.locator('#boot-splash').waitFor({ state: 'detached' });
   return { page, problems };
@@ -208,6 +212,7 @@ test('an export is followed, stopped and left with the keyboard', async () => {
   await finish(page);
   await page.getByRole('group', { name: 'Ready: 19 MB' }).waitFor();
   assert.equal(await focused(page), 'group "Ready: 19 MB"', 'a screen reader does not hear that it is ready');
+  assert.match(await page.evaluate(() => document.getElementById(document.activeElement!.getAttribute('aria-describedby')!)!.textContent!), /already copied/);
   await page.getByRole('status').filter({ hasText: 'It is already copied. Paste it in the chat with Ctrl + V.' }).waitFor();
   const visited: string[] = [];
   for (let i = 0; i < 4; i += 1) {
@@ -335,6 +340,219 @@ test('Space plays and stops from any handle', async () => {
   await page.close();
 });
 
+test('I and O cut where the needle is, from anywhere in the timeline', async () => {
+  const { page, problems } = await open();
+  await openClip(page);
+  const cut = async () => [await valueOf(page, 'Start of the clip'), await valueOf(page, 'End of the clip')];
+
+  await tabTo(page, 'slider', 'Position in the video');
+  await press(page, 'Shift+ArrowRight', 5);
+  await press(page, 'i');
+  assert.deepEqual(await cut(), [5, 20]);
+  await page.getByRole('status').filter({ hasText: 'Start of the clip: 0:05.00' }).waitFor({ state: 'attached' });
+  await press(page, 'Shift+ArrowRight', 3);
+  await press(page, 'O');
+  assert.deepEqual(await cut(), [5, 8]);
+  await page.getByRole('status').filter({ hasText: 'End of the clip: 0:08.00' }).waitFor({ state: 'attached' });
+
+  // Past the other end, the piece reaches the edge of the video.
+  await tabTo(page, 'button', 'Play');
+  await press(page, 'i');
+  assert.deepEqual(await cut(), [8, 20]);
+  await tabTo(page, 'slider', 'Position in the video');
+  await press(page, 'Shift+ArrowLeft', 4);
+  await press(page, 'o');
+  assert.deepEqual(await cut(), [0, 4]);
+
+  // Other shortcuts with the same letters, and the rest of the screen, are left alone.
+  await press(page, 'Shift+ArrowRight', 2);
+  await press(page, 'Control+i');
+  await tabTo(page, 'button', 'Compress');
+  await press(page, 'i');
+  assert.deepEqual(await cut(), [0, 4]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test('O while it plays ends the piece at that very picture', async () => {
+  const { page } = await open();
+  await openClip(page);
+  await press(page, 'Space');
+  await page.waitForFunction(() => document.querySelector('video')!.currentTime > 0.9);
+  await press(page, 'o');
+  const [end, picture] = [await valueOf(page, 'End of the clip'), await pictureAt(page)];
+  assert.ok(end > 0.88 && end <= picture + 0.3, `${end} was not where the video was, near ${picture}`);
+  // It stops there and goes back to the start, like at the end of any piece.
+  await page.waitForFunction(() => document.querySelector('video')!.paused && document.querySelector('video')!.currentTime < 0.01);
+  await page.close();
+});
+
+test('the piece that was cut moves whole, and only exists when there is one', async () => {
+  const { page, problems } = await open();
+  await openClip(page);
+  const piece = page.getByRole('slider', { name: 'The whole clip' });
+  assert.equal(await piece.count(), 0);
+  await tabTo(page, 'slider', 'Start of the clip');
+  await press(page, 'Shift+ArrowRight', 5);
+  await tabTo(page, 'slider', 'End of the clip');
+  await press(page, 'PageDown');
+  await press(page, 'Shift+ArrowLeft', 2);
+
+  await tabTo(page, 'slider', 'The whole clip');
+  assert.equal(await piece.getAttribute('aria-valuetext'), '0:05.00 to 0:08.00');
+  await press(page, 'Shift+ArrowRight');
+  await press(page, 'ArrowRight');
+  assert.equal(await piece.getAttribute('aria-valuetext'), '0:06.02 to 0:09.02');
+  await press(page, 'PageUp');
+  assert.equal(await piece.getAttribute('aria-valuetext'), '0:16.02 to 0:19.02');
+  await press(page, 'End');
+  assert.equal(await piece.getAttribute('aria-valuetext'), '0:17.00 to 0:20.00');
+  await page.waitForFunction(() => Math.abs(document.querySelector('video')!.currentTime - 17) < 0.002);
+  await press(page, 'Home');
+  assert.equal(await piece.getAttribute('aria-valuetext'), '0:00.00 to 0:03.00');
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test('the position is not read aloud over the video, only where it stops', async () => {
+  const { page } = await open();
+  await openClip(page);
+  await tabTo(page, 'slider', 'Position in the video');
+  await press(page, 'Space');
+  await page.waitForFunction(() => document.querySelector('video')!.currentTime > 0.8);
+  assert.equal(await valueOf(page, 'Position in the video'), 0);
+  await press(page, 'Space');
+  await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+  assert.ok(await valueOf(page, 'Position in the video') > 0.5);
+  await page.close();
+});
+
+test('the keyboard always goes on from the screen, never from nothing', async () => {
+  const { page, problems } = await open('/', { busy: true });
+  const isAt = async (wanted: string) => {
+    // A screen may still be turning into the other.
+    for (let i = 0; i < 30 && (await focused(page)) !== wanted; i += 1) await page.waitForTimeout(100);
+    assert.equal(await focused(page), wanted);
+  };
+  await tabTo(page, 'button', 'Stop telling me about this version');
+  await press(page, 'Enter');
+  await isAt('h1 "Drop a video here."');
+  await tabTo(page, 'button', 'Turn it on');
+  await press(page, 'Enter');
+  await page.getByText('right-click the video and pick').waitFor();
+  assert.match(await focused(page), /^p "Even faster: right-click the video/, 'what it did is not read aloud');
+
+  await openClip(page);
+  await isAt('group "clip.mp4 is open"');
+  await press(page, 'Space');
+  await page.getByRole('button', { name: 'Pause' }).waitFor();
+  await press(page, 'Space');
+
+  await tabTo(page, 'link', 'Another size');
+  await press(page, 'Enter');
+  await isAt('h1 "Sizes"');
+  await tabTo(page, 'link', 'Back');
+  await press(page, 'Enter');
+  await isAt('group "clip.mp4 is open"');
+
+  await tabTo(page, 'button', 'Compress');
+  await press(page, 'Enter');
+  await page.getByRole('progressbar').waitFor();
+  await progress(page, 'cancelled');
+  const notice = page.getByRole('alert').filter({ hasText: 'Nothing was saved' });
+  await notice.waitFor();
+  await tabTo(page, 'button', 'Dismiss');
+  await page.waitForTimeout(4500);
+  assert.equal(await notice.count(), 1, 'it went away with the keyboard on it');
+  await press(page, 'Enter');
+  await isAt('group "clip.mp4 is open"');
+
+  await tabTo(page, 'button', 'Close the video');
+  await press(page, 'Enter');
+  await isAt('h1 "Drop a video here."');
+
+  await tabTo(page, 'link', 'History');
+  await press(page, 'Enter');
+  await isAt('h1 "History"');
+  await tabTo(page, 'button', 'Clear history');
+  await press(page, 'Enter');
+  await page.getByText('Nothing here yet').waitFor();
+  await isAt('h1 "History"');
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test('the keys of the browser inside do not throw the cut away', async () => {
+  const { page } = await open();
+  await openClip(page);
+  await page.evaluate(() => {
+    const stopped: string[] = [];
+    Object.assign(window, { stopped });
+    window.addEventListener('keydown', (event) => { if (event.defaultPrevented) stopped.push(event.key); });
+  });
+  for (const key of ['F5', 'Control+r', 'Control+p', 'Control+f', 'Control+c', 'r', 'Control+=']) await press(page, key);
+  assert.deepEqual(await page.evaluate(() => (window as unknown as { stopped: string[] }).stopped), ['F5', 'r', 'p', 'f']);
+  await page.getByRole('slider', { name: 'Start of the clip' }).waitFor();
+  await page.close();
+});
+
+test('what opens on top is read whole', async () => {
+  const words = (page: Page) => page.getByRole('dialog').evaluate((node) => document.getElementById(node.getAttribute('aria-describedby') ?? '')?.textContent ?? '');
+  const tour = await open('/', { intro: 'first' });
+  await tour.page.getByRole('dialog').waitFor();
+  assert.match(await words(tour.page), /It’s this easy/);
+  await tour.page.close();
+
+  const { page } = await open('/', { sizeBytes: 5 * MEGABYTE });
+  await openClip(page);
+  await tabTo(page, 'button', 'Compress');
+  await press(page, 'Enter');
+  await page.getByRole('dialog').waitFor();
+  assert.ok((await words(page)).length > 40);
+  await page.close();
+});
+
+test('every stop of the keyboard is in sight, with a ring around it', async () => {
+  const { page } = await open('/', { busy: true });
+  const walk = async (where: string) => {
+    await page.evaluate(() => { (window as unknown as { first: unknown }).first = null; });
+    const seen = new Set<string>();
+    for (let i = 0; i < 80; i += 1) {
+      await press(page, 'Tab');
+      const stop = await page.evaluate(() => {
+        const node = document.activeElement as HTMLElement;
+        if (node === document.body) return null;
+        const mine = window as unknown as { first: unknown };
+        if (mine.first === node) return 'around';
+        mine.first ??= node;
+        const style = getComputedStyle(node);
+        const box = node.getBoundingClientRect();
+        const isIn = box.width > 0 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;
+        return { name: node.getAttribute('aria-label') ?? node.textContent ?? '', ring: style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 3, isIn };
+      });
+      if (stop === 'around') break;
+      if (!stop) continue;
+      assert.ok(stop.ring, `${where}: no ring on "${stop.name}"`);
+      assert.ok(stop.isIn, `${where}: "${stop.name}" is out of sight`);
+      seen.add(stop.name);
+    }
+    assert.ok(seen.size > 8, `${where}: only ${seen.size} stops`);
+  };
+
+  await walk('home');
+  await openClip(page);
+  await tabTo(page, 'slider', 'Start of the clip');
+  await press(page, 'Shift+ArrowRight', 3);
+  await walk('editor');
+  for (const where of ['sizes', 'history', 'settings']) {
+    await page.locator(`header a[href="/${where}"]`).press('Enter');
+    await page.locator('h1').waitFor();
+    await page.waitForFunction(() => !document.documentElement.matches(':active-view-transition'));
+    await walk(where);
+  }
+  await page.close();
+});
+
 test('the mouse still drags, and the arrows go on from there', async () => {
   const { page } = await open();
   await page.getByRole('button', { name: 'Choose video' }).click();
@@ -408,14 +626,23 @@ test('a new size is made, chosen for the menu and deleted with the keyboard', as
   const made = page.getByRole('button', { name: /^8\s*MB/ });
   await made.waitFor();
   assert.equal(await made.getAttribute('aria-pressed'), 'true');
+  assert.match(await focused(page), /^button "8\s*MB/, 'the new size does not have the keyboard');
+
+  await page.getByRole('button', { name: 'Edit 8 MB' }).press('Enter');
+  assert.equal(await focused(page), 'input "Size in MB"');
+  await tabTo(page, 'button', 'Cancel');
+  await press(page, 'Enter');
+  assert.equal(await focused(page), 'button "Edit 8 MB"');
 
   await page.getByRole('button', { name: 'Make 8 MB the main one' }).press('Enter');
   await page.getByRole('button', { name: /^Main\s*8\s*MB/ }).waitFor();
+  assert.match(await focused(page), /^button "Main\s*8\s*MB/);
   const saves = (await askedFor(page, 'save_settings')) as { settings: { menu_preset_id: string } }[];
   assert.match(saves.at(-1)!.settings.menu_preset_id, /^custom-/);
 
   await page.getByRole('button', { name: 'Delete 8 MB' }).press('Enter');
   await page.getByRole('button', { name: /^Main\s*10\s*MB/ }).waitFor();
+  assert.match(await focused(page), /^button "Main\s*10\s*MB/, 'the keyboard went away with the size');
   assert.equal(await page.getByRole('button', { name: 'Delete 10 MB' }).isDisabled(), true, 'a size of DropCut can be hidden, not deleted');
   assert.deepEqual(problems, []);
   await page.close();
@@ -434,6 +661,7 @@ test('the first tour can be followed and finished with the keyboard', async () =
   await tabTo(page, 'button', 'Get started');
   await press(page, 'Enter');
   await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(await focused(page), 'h1 "Drop a video here."');
   assert.deepEqual(await askedFor(page, 'set_context_menu'), [{ enabled: false }]);
   await page.close();
 });
