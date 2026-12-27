@@ -1,0 +1,31 @@
+name: The save window of 0.3.1
+on: { push: { branches: ["proof/salvar-031"] } }
+permissions: { contents: write, actions: read }
+concurrency: { group: salvar-031, cancel-in-progress: true }
+env: { SHA: d995040849eb7f52d0d6a1a88391e4bdfdde40aa916aada58d068ad393b4e0a6 }
+jobs:
+  measure:
+    strategy: { fail-fast: false, matrix: { version: [v0.3.1, v0.3.0], load: [free, busy] } }
+    name: measure (${{ matrix.version }}, ${{ matrix.load }})
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p "$RUNNER_TEMP/in" && gh release download ${{ matrix.version }} -R LucasHenriqueDiniz/dropcut -p DropCut-setup.exe -D "$RUNNER_TEMP/in" && sha256sum "$RUNNER_TEMP/in/DropCut-setup.exe"
+      - shell: powershell
+        env: { VEZES: "10" }
+        run: |
+          Start-Process "$env:RUNNER_TEMP\in\DropCut-setup.exe" -ArgumentList "/S" -Wait
+          $cfg = "$env:APPDATA\com.dropcut.desktop"; New-Item -ItemType Directory -Force $cfg | Out-Null; $u = New-Object Text.UTF8Encoding $false
+          [IO.File]::WriteAllText("$cfg\settings.json", '{"default_preset_id":"discord-free","timeline_thumbnail_count":9,"locale":"en","check_updates":false}', $u)
+          New-Item -ItemType Directory -Force C:\teste | Out-Null; cmd /c "npm install --no-audit --no-fund --prefix C:\teste playwright-core@1.56.1 >nul 2>&1"
+          node pc\testar.mjs C:\teste videos
+          if ('${{ matrix.load }}' -eq 'busy') { 1..6 | ForEach-Object { (Start-Process powershell -ArgumentList '-NoProfile -Command "while (1) { }"' -WindowStyle Hidden -PassThru).PriorityClass = 'BelowNormal' } }
+          node pc\testar.mjs C:\teste salvar; $code = $LASTEXITCODE; exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "fotos-${{ matrix.version }}-${{ matrix.load }}", path: "C:/teste/fotos", if-no-files-found: ignore }
