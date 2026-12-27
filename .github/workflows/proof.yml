@@ -1,0 +1,15 @@
+name: The file windows of 0.3.2
+on: { push: { branches: ["proof/mac-032"] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: mac-032, cancel-in-progress: true }
+jobs:
+  elsewhere:
+    # The plugin still opens these windows outside Windows, where nobody builds: it only has to compile.
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          mkdir -p dist; for f in ffmpeg ffprobe; do touch "src-tauri/$f-aarch64-apple-darwin"; done; grep -n externalBin -A4 src-tauri/tauri.conf.json
+          cd src-tauri && cargo check 2>&1 | tail -40; exit ${PIPESTATUS[0]}
