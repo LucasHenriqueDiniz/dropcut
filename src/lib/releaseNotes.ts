@@ -16,7 +16,7 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: '0.3.1',
-    highlights: ['releaseNotes.v0_3_1_keyboard', 'releaseNotes.v0_3_1_marks', 'releaseNotes.v0_3_1_reader', 'releaseNotes.v0_3_1_menu'],
+    highlights: ['releaseNotes.v0_3_1_keyboard', 'releaseNotes.v0_3_1_marks', 'releaseNotes.v0_3_1_reader', 'releaseNotes.v0_3_1_reload', 'releaseNotes.v0_3_1_menu'],
   },
   {
     version: '0.3.0',

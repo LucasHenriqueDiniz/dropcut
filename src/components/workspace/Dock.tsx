@@ -166,13 +166,13 @@ export function ReadyDock({ run, result, picture, onBack, onAnother }: EndProps 
   }, [copied]);
 
   return (
-    <footer ref={dock} className={`dock ready ${isOver ? 'over-target' : ''}`} tabIndex={-1} data-screen-start role="group" aria-label={title}>
+    <footer ref={dock} className={`dock ready ${isOver ? 'over-target' : ''}`} tabIndex={-1} data-screen-start role="group" aria-label={title} aria-describedby="ready-words">
       <div className="card">{picture ? <img src={picture} alt="" draggable={false} /> : <i />}<b>{size}</b></div>
       <div className="said">
         <h2>{title}</h2>
         {isOver
-          ? <p>{t('progress.overTarget', { size: formatExactBytes(result.outputBytes, locale), target: formatExactBytes(result.targetBytes, locale) })}</p>
-          : <p role="status"><WithKeys text={t(wasCopied ? 'ready.copied' : 'ready.toCopy')} /></p>}
+          ? <p id="ready-words">{t('progress.overTarget', { size: formatExactBytes(result.outputBytes, locale), target: formatExactBytes(result.targetBytes, locale) })}</p>
+          : <p id="ready-words" role="status"><WithKeys text={t(wasCopied ? 'ready.copied' : 'ready.toCopy')} /></p>}
         <p className="small" title={result.outputPath}>
           {result.untouched
             ? t('ready.untouched', { target: formatBytes(result.targetBytes, locale) })

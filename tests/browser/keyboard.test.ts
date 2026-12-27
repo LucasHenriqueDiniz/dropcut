@@ -212,6 +212,7 @@ test('an export is followed, stopped and left with the keyboard', async () => {
   await finish(page);
   await page.getByRole('group', { name: 'Ready: 19 MB' }).waitFor();
   assert.equal(await focused(page), 'group "Ready: 19 MB"', 'a screen reader does not hear that it is ready');
+  assert.match(await page.evaluate(() => document.getElementById(document.activeElement!.getAttribute('aria-describedby')!)!.textContent!), /already copied/);
   await page.getByRole('status').filter({ hasText: 'It is already copied. Paste it in the chat with Ctrl + V.' }).waitFor();
   const visited: string[] = [];
   for (let i = 0; i < 4; i += 1) {
@@ -439,7 +440,7 @@ test('the keyboard always goes on from the screen, never from nothing', async ()
   await tabTo(page, 'button', 'Turn it on');
   await press(page, 'Enter');
   await page.getByText('right-click the video and pick').waitFor();
-  await isAt('h1 "Drop a video here."');
+  assert.match(await focused(page), /^p "Even faster: right-click the video/, 'what it did is not read aloud');
 
   await openClip(page);
   await isAt('group "clip.mp4 is open"');
@@ -478,6 +479,20 @@ test('the keyboard always goes on from the screen, never from nothing', async ()
   await page.getByText('Nothing here yet').waitFor();
   await isAt('h1 "History"');
   assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test('the keys of the browser inside do not throw the cut away', async () => {
+  const { page } = await open();
+  await openClip(page);
+  await page.evaluate(() => {
+    const stopped: string[] = [];
+    Object.assign(window, { stopped });
+    window.addEventListener('keydown', (event) => { if (event.defaultPrevented) stopped.push(event.key); });
+  });
+  for (const key of ['F5', 'Control+r', 'Control+p', 'Control+f', 'Control+c', 'r', 'Control+=']) await press(page, key);
+  assert.deepEqual(await page.evaluate(() => (window as unknown as { stopped: string[] }).stopped), ['F5', 'r', 'p', 'f']);
+  await page.getByRole('slider', { name: 'Start of the clip' }).waitFor();
   await page.close();
 });
 

@@ -287,6 +287,7 @@ export const es: TranslationSchema = {
     v0_3_1_keyboard: 'Puedes usar todo DropCut sin ratón: el teclado ya no se pierde cuando se abre un video o cambia la pantalla.',
     v0_3_1_marks: 'En la línea de tiempo, I empieza el fragmento en la línea blanca, O lo termina ahí y Espacio reproduce. Las flechas también mueven el fragmento entero.',
     v0_3_1_reader: 'Los lectores de pantalla dicen qué se abrió, qué cambió y dónde se detuvo el video.',
+    v0_3_1_reload: 'F5 y Ctrl+R ya no tiran el video abierto y su corte.',
     v0_3_1_menu: 'Si vienes de la 0.1.2 o de antes, el clic derecho ofrece 20 MB apenas instalas.',
     v0_3_0_look: 'Todo el programa tiene una cara nueva: suelta el video, elige el tamaño, listo.',
     v0_3_0_menu: 'El clic derecho muestra primero el tamaño de Discord, y los otros quedan dentro de DropCut. Aparece apenas lo instalas.',

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, FolderOpen, Plus, X } from 'lucide-react';
 import { Sleeper } from './Skater';
@@ -7,7 +7,7 @@ import { Savings } from '../Savings';
 import { menuLine } from '../WindowsMenu';
 import { chooseVideo } from '../../lib/chooseVideo';
 import { discordLimit, mainPreset, type ClipPreset } from '../../lib/presets';
-import { focusScreen, useFocusOnArrival } from '../../lib/focus';
+import { useFocusOnArrival } from '../../lib/focus';
 import { fileName, formatBytes, shortName } from '../../lib/format';
 import { useCopy, useExports } from '../../lib/useExports';
 import { useLocale } from '../../lib/locale';
@@ -78,6 +78,7 @@ function Tip({ presets }: { presets: ClipPreset[] }) {
   const { t } = useLocale();
   const { settings } = useSettings();
   const [installed, setInstalled] = useState<boolean | null>(null);
+  const words = useRef<HTMLParagraphElement>(null);
   const main = mainPreset(presets, settings.menu_preset_id);
 
   useEffect(() => {
@@ -86,15 +87,15 @@ function Tip({ presets }: { presets: ClipPreset[] }) {
 
   const turnOn = async () => {
     const isThere = await setContextMenu(true);
-    // The button goes away with it.
-    if (isThere) focusScreen();
+    // The button goes away, and the new words say what it did.
+    if (isThere) words.current?.focus();
     setInstalled(isThere);
   };
 
   if (installed === null || !main) return null;
   return (
     <div className="tip">
-      <p role="status"><b>{t('home.tipTitle')}</b> {installed ? t('home.tip', { line: menuLine(main, t) }) : t('home.tipOff')}</p>
+      <p ref={words} tabIndex={-1}><b>{t('home.tipTitle')}</b> {installed ? t('home.tip', { line: menuLine(main, t) }) : t('home.tipOff')}</p>
       {!installed && <button type="button" onClick={() => turnOn().catch(console.error)}>{t('home.tipTurnOn')}</button>}
     </div>
   );
