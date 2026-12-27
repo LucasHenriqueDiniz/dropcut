@@ -1,0 +1,85 @@
+name: The draft of 0.3.1
+on: { push: { branches: ["proof/draft-031"] } }
+permissions: { contents: write, actions: read }
+concurrency: { group: draft-031, cancel-in-progress: true }
+jobs:
+  keys:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, reader: none, setup: DropCut-setup.exe, port: 9337 }
+          - { os: windows-2022, reader: nvda, setup: DropCut-setup.exe, port: 9337 }
+    name: keys (${{ matrix.os }}, ${{ matrix.reader }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p "$RUNNER_TEMP/in" && gh release download v0.3.1 -R LucasHenriqueDiniz/dropcut -p DropCut-setup.exe -D "$RUNNER_TEMP/in" && sha256sum "$RUNNER_TEMP/in/DropCut-setup.exe"
+      - shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}", READER: "${{ matrix.reader }}", PORT: "${{ matrix.port }}" }
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force C:\keys, C:\Videos | Out-Null; Copy-Item keys\* C:\keys; Push-Location C:\keys
+          npm init -y | Out-Null; npm install --no-audit --no-fund playwright-core@1.66.1 | Out-Null
+          # The app picks the language of Windows, and the names below are in Portuguese.
+          $cfg = "$env:APPDATA\com.dropcut.desktop"; New-Item -ItemType Directory -Force $cfg | Out-Null; [IO.File]::WriteAllText("$cfg\settings.json", '{"locale":"pt-BR","check_updates":false}')
+          Start-Process "$env:RUNNER_TEMP\in\${{ matrix.setup }}" -ArgumentList "/S" -Wait
+          $env:APP = "$env:LOCALAPPDATA\DropCut\dropcut.exe"; $env:OUT = "$env:RUNNER_TEMP\out"
+          & "$env:LOCALAPPDATA\DropCut\ffmpeg.exe" -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=1920x1080:r=60:d=30" -f lavfi -i "sine=f=330:d=30" -c:v libx264 -preset ultrafast -crf 16 -pix_fmt yuv420p -c:a aac -shortest C:\Videos\teclado.mp4
+          "video: $([math]::Round((Get-Item C:\Videos\teclado.mp4).Length / 1MB, 1)) MB"
+          if ($env:READER -eq 'nvda') {
+            gh release download release-2026.3.3 -R nvaccess/nvda --pattern 'nvda_2026.3.3.exe' --dir C:\keys
+            if ((Get-FileHash C:\keys\nvda_2026.3.3.exe).Hash -ne '30825468FF67AFA161C7BE0BA28560FAA5A93A16A99F7E374A0F966612AEEB8E') { throw 'not the NVDA that was looked at' }
+            Start-Process C:\keys\nvda_2026.3.3.exe -ArgumentList '--create-portable-silent', '--portable-path=C:\keys\nvda', '--minimal' -Wait
+            New-Item -ItemType Directory -Force C:\keys\nvda\userConfig | Out-Null
+            Set-Content C:\keys\nvda\userConfig\nvda.ini "[general]`n`tlanguage = pt_BR`n`tshowWelcomeDialogAtStartup = False`n`tplayStartAndExitSounds = False`n[update]`n`tautoCheck = False`n`taskedAllowUsageStats = True`n[speech]`n`tsynth = silence"
+            Start-Process C:\keys\nvda\nvda.exe -ArgumentList '--log-file=C:\keys\nvda.log', '--log-level=12', '--minimal'; Start-Sleep 12; Get-Content C:\keys\nvda.log -TotalCount 12
+          }
+          if ($env:READER -eq 'narrator') {
+            foreach ($k in 'HKCU:\Software\Microsoft\Narrator\NarratorHome', 'HKCU:\Software\Microsoft\Narrator\NoRoam') { New-Item -Force $k | Out-Null }
+            Set-ItemProperty HKCU:\Software\Microsoft\Narrator\NarratorHome AutoStart 0 -Type DWord; Set-ItemProperty HKCU:\Software\Microsoft\Narrator\NoRoam RunningState 1 -Type DWord
+            "Windows $([Environment]::OSVersion.Version)"; Start-Process "$env:windir\System32\Narrator.exe"; Start-Sleep 10; Get-Process Narrator* | Format-Table Id, ProcessName | Out-String
+          }
+          node keys.mjs; $code = $LASTEXITCODE; Pop-Location; exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "keys-${{ matrix.reader }}", path: "${{ runner.temp }}/out", compression-level: 1 }
+  old:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p "$RUNNER_TEMP/in" && gh release download v0.3.1 -R LucasHenriqueDiniz/dropcut -p DropCut-setup.exe -D "$RUNNER_TEMP/in" && sha256sum "$RUNNER_TEMP/in/DropCut-setup.exe"
+      - shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: ./keys/old.ps1 "$env:RUNNER_TEMP\in\DropCut-setup.exe"
+  pc:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p "$RUNNER_TEMP/in" && gh release download v0.3.1 -R LucasHenriqueDiniz/dropcut -p DropCut-setup.exe -D "$RUNNER_TEMP/in" && sha256sum "$RUNNER_TEMP/in/DropCut-setup.exe"
+      - shell: powershell
+        run: |
+          $old = "$env:RUNNER_TEMP\old.exe"; Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/download/v0.1.3/DropCut_0.1.3_x64-setup.exe -OutFile $old -UseBasicParsing
+          Start-Process $old -ArgumentList "/S" -Wait
+          $cfg = "$env:APPDATA\com.dropcut.desktop"; New-Item -ItemType Directory -Force $cfg | Out-Null; $u = New-Object Text.UTF8Encoding $false
+          [IO.File]::WriteAllText("$cfg\settings.json", '{"default_output":"same_folder","default_format":"original","keep_audio_default":true,"default_preset_id":"discord-nitro","auto_open_output_folder":false,"output_filename_template":"{target}mb_{name}","timeline_thumbnail_count":9,"locale":"en"}', $u)
+          [IO.File]::WriteAllText("$cfg\presets.json", '[{"id":"discord-free","label":"10 MB","targetMiB":10,"visible":true,"description":"Discord Free"},{"id":"discord-free-20","label":"20 MB","targetMiB":20,"visible":true,"description":"Discord Free"},{"id":"discord-nitro","label":"50 MB","targetMiB":50,"visible":true,"description":"Nitro Basic"}]', $u)
+          $i = "$env:RUNNER_TEMP\in\DropCut-setup.exe"; Set-Clipboard "what was copied before"
+          powershell -NoProfile -ExecutionPolicy Bypass -File pc\roteiro.ps1 -pasta C:\teste -instalador $i -sha (Get-FileHash $i).Hash -versao 0.3.1
+          $code = $LASTEXITCODE; $ErrorActionPreference = 'Continue'; "clipboard: $(Get-Clipboard)"; "=== relatorio"; Get-Content C:\teste\relatorio.txt -Encoding UTF8; exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pc, path: "C:/teste/fotos" }
