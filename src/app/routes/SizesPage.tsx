@@ -115,7 +115,7 @@ export function SizesPage() {
   const editing = presets.find((preset) => preset.id === editingId) ?? null;
 
   // What the keyboard is on goes away with each of these, so it goes on from the size itself.
-  const focusSize = (id: string | undefined, part = '.crate') => list.current?.querySelector<HTMLElement>(`[data-size="${id}"] ${part}`)?.focus();
+  const focusSize = (id = '', part = '.crate') => list.current?.querySelector<HTMLElement>(`[data-size="${CSS.escape(id)}"] ${part}`)?.focus();
 
   const save = (preset: ClipPreset) => {
     flushSync(() => {

@@ -16,6 +16,7 @@ The installer is not signed, so Windows shows a warning: click **More info**, th
 - **Paste it.** The finished video is already copied: press Ctrl+V in the chat, or drag it from the small window.
 - **Cut it first**, if you want: open the video in the app, pull the ends of the timeline and pick a size. The app says how the quality will come out before you compress.
 - 10, 20, 50 and 500 MB, or any other number.
+- **Works without a mouse**, and with a screen reader. In the timeline, the arrow keys move one frame, or one second with Shift, Space plays, and I and O start and end the clip at the white line.
 - Everything happens on your PC: no account, no telemetry, and the video never leaves the computer.
 - Tells you when there is a new version. Once a day it asks GitHub which one is the latest, sends nothing about you, and can be turned off in the settings.
 - In English, Portuguese and Spanish.

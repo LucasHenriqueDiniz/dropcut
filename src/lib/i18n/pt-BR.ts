@@ -284,6 +284,10 @@ export const ptBR: TranslationSchema = {
     unsupported: 'Arquivo não suportado. Solte um vídeo ({formats}).',
   },
   releaseNotes: {
+    v0_3_1_keyboard: 'Dá para usar o DropCut inteiro sem mouse: o teclado não se perde mais quando um vídeo abre ou a tela muda.',
+    v0_3_1_marks: 'Na linha do tempo, I começa o trecho na linha branca, O termina ali e Espaço toca. As setas também andam com o trecho inteiro.',
+    v0_3_1_reader: 'Leitores de tela dizem o que abriu, o que mudou e onde o vídeo parou.',
+    v0_3_1_menu: 'Quem vem da 0.1.2 ou de antes já vê 20 MB no botão direito, assim que instala.',
     v0_3_0_look: 'O programa todo tem cara nova: solte o vídeo, escolha o tamanho, pronto.',
     v0_3_0_menu: 'O botão direito mostra primeiro o tamanho do Discord, e os outros ficam dentro de DropCut. Ele aparece assim que você instala.',
     v0_3_0_many: 'Escolha vários vídeos de uma vez: todos vão numa janelinha só, um depois do outro.',

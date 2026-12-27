@@ -102,7 +102,7 @@ export function Track({ name, duration, fps, start, end, currentTime, isPlaying,
     event.preventDefault();
     event.stopPropagation();
     // The arrows go on from what the mouse has just moved.
-    const handle = target === 'playhead' ? playheadRef.current : event.currentTarget;
+    const handle = target === 'start' || target === 'end' ? event.currentTarget : playheadRef.current;
     handle?.focus({ preventScroll: true });
     trackRef.current?.setPointerCapture(event.pointerId);
     setDragTarget(target);

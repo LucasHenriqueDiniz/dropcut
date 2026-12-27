@@ -429,7 +429,8 @@ test('the position is not read aloud over the video, only where it stops', async
 test('the keyboard always goes on from the screen, never from nothing', async () => {
   const { page, problems } = await open('/', { busy: true });
   const isAt = async (wanted: string) => {
-    await page.waitForFunction(() => document.activeElement !== document.body);
+    // A screen may still be turning into the other.
+    for (let i = 0; i < 30 && (await focused(page)) !== wanted; i += 1) await page.waitForTimeout(100);
     assert.equal(await focused(page), wanted);
   };
   await tabTo(page, 'button', 'Stop telling me about this version');
@@ -645,6 +646,7 @@ test('the first tour can be followed and finished with the keyboard', async () =
   await tabTo(page, 'button', 'Get started');
   await press(page, 'Enter');
   await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(await focused(page), 'h1 "Drop a video here."');
   assert.deepEqual(await askedFor(page, 'set_context_menu'), [{ enabled: false }]);
   await page.close();
 });
