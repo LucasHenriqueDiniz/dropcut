@@ -105,16 +105,17 @@ fn show(owner: isize, ask: &Ask, filter_name: &str) -> windows::core::Result<Opt
         CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok()?;
         let _com = Com;
         let dialog: IFileDialog = CoCreateInstance(class, None, CLSCTX_INPROC_SERVER)?;
-        dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+        // What only makes the window handier. Programs that put their own window in
+        // the place of this one may not take all of it, and it opens without.
+        let _ = dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
             pszName: PCWSTR(filter_name.as_ptr()),
             pszSpec: PCWSTR(patterns.as_ptr()),
-        }])?;
+        }]);
         if let Ask::WhereToSave { suggested } = ask {
-            dialog.SetDefaultExtension(&HSTRING::from("mp4"))?;
+            let _ = dialog.SetDefaultExtension(&HSTRING::from("mp4"));
             if let Some(name) = suggested.file_name() {
-                dialog.SetFileName(&HSTRING::from(name))?;
+                let _ = dialog.SetFileName(&HSTRING::from(name));
             }
-            // Without its folder the window still opens, in the last one used.
             if let Some(folder) = suggested.parent() {
                 let folder = HSTRING::from(folder.as_os_str());
                 let _ = SHCreateItemFromParsingName::<_, _, IShellItem>(&folder, None::<&IBindCtx>)
