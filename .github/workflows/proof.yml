@@ -1,0 +1,83 @@
+name: The file windows of 0.3.2
+on: { push: { branches: ["proof/files-032"] } }
+permissions: { contents: read, actions: read }
+concurrency: { group: files-032, cancel-in-progress: true }
+jobs:
+  app:
+    runs-on: windows-latest
+    outputs: { key: "${{ steps.key.outputs.key }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        shell: bash
+        run: |
+          git lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-objects
+          echo "key=windows-${{ hashFiles('src/**', 'src-tauri/src/**', 'src-tauri/tauri.conf.json', 'src-tauri/Cargo.toml', 'src-tauri/capabilities/**', 'src-tauri/nsis-hooks.nsh', 'package-lock.json', 'index.html') }}" >> $GITHUB_OUTPUT
+      - id: built
+        uses: actions/cache@v4
+        with: { path: built, key: "${{ steps.key.outputs.key }}" }
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with: { path: .git/lfs, key: "lfs-${{ hashFiles('.lfs-objects') }}" }
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: git lfs pull
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - if: steps.built.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          npm ci --no-audit --no-fund
+          New-Item -ItemType Directory -Force built | Out-Null
+          npm run tauri build
+          Move-Item src-tauri/target/release/bundle/nsis/*.exe built/DropCut-setup.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: built, compression-level: 0 }
+  windows:
+    needs: app
+    strategy: { fail-fast: false, matrix: { which: [new, published] } }
+    name: windows (${{ matrix.which }})
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: "${{ runner.temp }}/in" }
+      - shell: powershell
+        env: { VEZES: "3", DUPLO: "1" }
+        run: |
+          $i = "$env:RUNNER_TEMP\in\DropCut-setup.exe"
+          if ('${{ matrix.which }}' -eq 'published') { Invoke-WebRequest https://github.com/LucasHenriqueDiniz/dropcut/releases/download/v0.3.0/DropCut-setup.exe -OutFile $i -UseBasicParsing }
+          Start-Process $i -ArgumentList "/S" -Wait; "version $((Get-Item "$env:LOCALAPPDATA\DropCut\dropcut.exe").VersionInfo.ProductVersion)"
+          $cfg = "$env:APPDATA\com.dropcut.desktop"; New-Item -ItemType Directory -Force $cfg | Out-Null
+          [IO.File]::WriteAllText("$cfg\settings.json", '{"default_preset_id":"discord-free","timeline_thumbnail_count":9,"locale":"en","check_updates":false}')
+          New-Item -ItemType Directory -Force C:\teste | Out-Null; cmd /c "npm install --no-audit --no-fund --prefix C:\teste playwright-core@1.56.1 >nul 2>&1"
+          $bad = 0
+          node pc\testar.mjs C:\teste videos; $bad += $LASTEXITCODE
+          node pc\testar.mjs C:\teste salvar; $bad += $LASTEXITCODE
+          node pc\testar.mjs C:\teste corte; $bad += $LASTEXITCODE
+          powershell -NoProfile -ExecutionPolicy Bypass -File pc\quebra.ps1
+          node pc\testar.mjs C:\teste semjanela; $bad += $LASTEXITCODE
+          powershell -NoProfile -ExecutionPolicy Bypass -File pc\quebra.ps1 -volta
+          node pc\testar.mjs C:\teste corte; $bad += $LASTEXITCODE
+          "bad phases: $bad"; exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "fotos-${{ matrix.which }}", path: "C:/teste/fotos", if-no-files-found: ignore }
+  elsewhere:
+    # The plugin still opens these windows outside Windows, where nobody builds: it only has to compile.
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          mkdir -p dist; for f in ffmpeg ffprobe; do touch "src-tauri/$f-aarch64-apple-darwin"; done; grep -n externalBin -A4 src-tauri/tauri.conf.json
+          cd src-tauri && cargo check 2>&1 | tail -40; exit ${PIPESTATUS[0]}
