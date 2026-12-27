@@ -1,6 +1,6 @@
 [package]
 name = "dropcut"
-version = "0.3.1"
+version = "0.3.2"
 description = "Local video compressor and trimmer"
 authors = ["DropCut"]
 license = "MIT"
@@ -26,8 +26,10 @@ log = "0.4"
 tauri = { version = "2.11.1", features = ["protocol-asset"] }
 tauri-plugin-log = "2"
 windows-registry = "0.6"
-tauri-plugin-dialog = "2.7.1"
 chrono = "0.4.44"
+
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-dialog = "2.7.1"
 
 [target.'cfg(windows)'.dependencies]
 # The versions Tauri itself uses, so that both talk about the same webview.

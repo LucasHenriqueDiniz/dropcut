@@ -12,7 +12,7 @@ const CLIP = `data:video/webm;base64,${readFileSync(new URL('./clip.webm', impor
 const FRAME = 1 / 60;
 
 type Asked = { command: string; args: Record<string, unknown> };
-type Options = { locale?: string; intro?: 'done' | 'first'; sizeBytes?: number; playsEverywhere?: boolean; busy?: boolean };
+type Options = { locale?: string; intro?: 'done' | 'first'; sizeBytes?: number; playsEverywhere?: boolean; busy?: boolean; broken?: string };
 
 let server: PreviewServer;
 let browser: Browser;
@@ -28,7 +28,7 @@ after(async () => {
 });
 
 /** Runs inside the page, before the app does. */
-function standIn({ clip, locale, intro, sizeBytes, playsEverywhere, busy }: { clip: string } & Required<Options>) {
+function standIn({ clip, locale, intro, sizeBytes, playsEverywhere, busy, broken }: { clip: string } & Required<Options>) {
   const asked: Asked[] = [];
   const callbacks = new Map<number, (event: unknown) => void>();
   const listeners = new Map<string, number[]>();
@@ -43,8 +43,8 @@ function standIn({ clip, locale, intro, sizeBytes, playsEverywhere, busy }: { cl
       listeners.set(event, [...(listeners.get(event) ?? []), handler]);
       return handler;
     },
-    'plugin:dialog|open': () => 'C:\\Videos\\clip.mp4',
-    'plugin:dialog|save': () => 'C:\\Videos\\out.mp4',
+    ask_for_video: () => 'C:\\Videos\\clip.mp4',
+    ask_where_to_save: () => 'C:\\Videos\\out.mp4',
     get_settings: () => settings,
     save_settings: (args) => { settings = args.settings; },
     load_presets: () => [
@@ -82,6 +82,7 @@ function standIn({ clip, locale, intro, sizeBytes, playsEverywhere, busy }: { cl
       },
       invoke: async (command: string, args: Record<string, never> = {}) => {
         asked.push({ command, args });
+        if (command === broken) throw { code: 'fileWindow', message: 'Class not registered' };
         return answers[command]?.(args) ?? null;
       },
     },
@@ -90,13 +91,13 @@ function standIn({ clip, locale, intro, sizeBytes, playsEverywhere, busy }: { cl
   if (intro === 'done') localStorage.setItem('dropcut.onboarding.v1', 'done');
 }
 
-async function open(path = '/', { locale = 'en', intro = 'done', sizeBytes = 400 * 1024 * 1024, playsEverywhere = false, busy = false }: Options = {}) {
+async function open(path = '/', { locale = 'en', intro = 'done', sizeBytes = 400 * 1024 * 1024, playsEverywhere = false, busy = false, broken = '' }: Options = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   page.setDefaultTimeout(8000);
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(String(error)));
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
-  await page.addInitScript(standIn, { clip: CLIP, locale, intro, sizeBytes, playsEverywhere, busy });
+  await page.addInitScript(standIn, { clip: CLIP, locale, intro, sizeBytes, playsEverywhere, busy, broken });
   await page.route('https://api.github.com/**', (route) => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { tag_name: 'v9.9.9', draft: false, prerelease: false, body: '## English\n\n- Something new.' } }));
   await page.goto(new URL(path, server.resolvedUrls!.local[0]).href);
   await page.locator('#boot-splash').waitFor({ state: 'detached' });
@@ -306,6 +307,38 @@ test('a question before the export can be answered or left with the keyboard', a
   assert.equal(await focused(page), 'button "Compress"');
   assert.equal((await askedFor(page, 'start_encode')).length, 0);
   await page.close();
+});
+
+test('when Windows does not open the save window, the video can go to its own folder', async () => {
+  const { page } = await open('/', { broken: 'ask_where_to_save' });
+  await openClip(page);
+  await tabTo(page, 'button', 'Compress');
+  await press(page, 'Enter');
+  const why = page.getByRole('dialog', { name: 'The save window did not open' });
+  await why.getByText('DropCut can save 20mb_clip.mp4 in the folder of the video.').waitFor();
+  assert.equal((await askedFor(page, 'start_encode')).length, 0);
+  await press(page, 'Escape');
+  await why.waitFor({ state: 'detached' });
+  assert.equal(await focused(page), 'button "Compress"');
+
+  await press(page, 'Enter');
+  await why.waitFor();
+  await tabTo(page, 'button', 'Save in that folder');
+  await press(page, 'Enter');
+  await page.getByRole('progressbar').waitFor();
+  const [{ request }] = await askedFor(page, 'start_encode') as { request: { outputPath: string } }[];
+  assert.equal(request.outputPath, 'C:\\Videos\\20mb_clip.mp4');
+  await page.close();
+});
+
+test('when Windows does not open the window to pick a video, the screen says what to do', async () => {
+  for (const [path, button] of [['/', 'Choose video'], ['/history', 'Compress another video']] as const) {
+    const { page } = await open(path, { broken: 'ask_for_video', busy: path === '/history' });
+    await tabTo(page, 'button', button);
+    await press(page, 'Enter');
+    await page.getByText('Windows did not open the window to pick a file.').waitFor();
+    await page.close();
+  }
 });
 
 test('a whole video that already fits goes out without a question', async () => {

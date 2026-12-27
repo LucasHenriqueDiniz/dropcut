@@ -30,6 +30,8 @@ pub enum DropCutError {
     FolderMissing(String),
     #[error("Windows did not allow writing to {0}")]
     WriteDenied(String),
+    #[error("Windows did not open the window that asks for a file: {0}")]
+    FileWindow(String),
     #[error("{0}")]
     Message(String),
 }
@@ -50,6 +52,7 @@ impl DropCutError {
             Self::DiskFull => "diskFull",
             Self::FolderMissing(_) => "folderMissing",
             Self::WriteDenied(_) => "writeDenied",
+            Self::FileWindow(_) => "fileWindow",
             Self::Message(_) => "other",
         }
     }

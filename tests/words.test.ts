@@ -53,7 +53,7 @@ test('every word that is translated is used somewhere', async () => {
   const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !file.includes('i18n/'));
   const code = files.map((file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')).join('\n');
   // Put together from the code of the error, and from the kind of question.
-  const isBuilt = (key: string) => /^(errors|alreadyFits|wontFit|audioDropped)\./.test(key);
+  const isBuilt = (key: string) => /^(errors|alreadyFits|wontFit|audioDropped|noWindow)\./.test(key);
   const keys = Object.entries(en).flatMap(([group, words]) => Object.keys(words).map((word) => `${group}.${word}`));
   assert.deepEqual(keys.filter((key) => !isBuilt(key) && !code.includes(key)), []);
 });
