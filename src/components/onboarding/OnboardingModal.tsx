@@ -56,10 +56,10 @@ export function OnboardingModal({ open, onComplete }: Props) {
   };
 
   return (
-    <Modal open={open} label={t(step.titleKey)} className="wide">
+    <Modal open={open} label={t(step.titleKey)} describedBy="tour-words" className="wide">
       <Picture step={stepIndex} hasMenu={wantsContextMenu} />
 
-      <div aria-live="polite">
+      <div id="tour-words" aria-live="polite">
         <p className="step">{t('onboarding.stepCounter', { current: stepIndex + 1, total: steps.length })}</p>
         <h2>{t(step.titleKey)}</h2>
         <p>{t(step.bodyKey)}</p>

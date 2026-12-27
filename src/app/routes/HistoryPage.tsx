@@ -5,6 +5,7 @@ import { PageTitle } from '../../components/layout/PageTitle';
 import { CopyButton, FolderButton, when } from '../../components/workspace/Home';
 import { Savings, Town } from '../../components/Savings';
 import { chooseVideo } from '../../lib/chooseVideo';
+import { focusScreen } from '../../lib/focus';
 import { fileName, formatBytes, formatLength, shortName } from '../../lib/format';
 import { clearHistory } from '../../lib/tauri';
 import { useCopy, useExports } from '../../lib/useExports';
@@ -23,6 +24,8 @@ export function HistoryPage() {
   const layout = count === 1 ? 'few one' : count < 5 ? 'few' : 'many';
 
   const clear = async () => {
+    // The button turns off.
+    focusScreen();
     setClearing(true);
     try {
       await clearHistory();

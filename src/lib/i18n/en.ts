@@ -90,8 +90,10 @@ export const en = {
     back: 'Back 5 seconds',
     forward: 'Forward 5 seconds',
     range: '{start} to {end}',
+    openAria: '{name} is open',
+    pieceAria: 'The whole clip',
     sharpUntil: '{height}p up to here',
-    dragHint: 'Drag the yellow ends to cut. The arrow keys move one frame, and one second with Shift.',
+    dragHint: 'Drag the yellow ends to cut. The arrow keys move one frame, and one second with Shift. Space plays, I starts the clip at the white line and O ends it there.',
   },
   working: {
     title: 'Compressing to {size}',

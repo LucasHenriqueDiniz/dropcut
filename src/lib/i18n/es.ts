@@ -89,8 +89,10 @@ export const es: TranslationSchema = {
     back: 'Retroceder 5 segundos',
     forward: 'Avanzar 5 segundos',
     range: '{start} a {end}',
+    openAria: '{name} está abierto',
+    pieceAria: 'El fragmento entero',
     sharpUntil: '{height}p hasta aquí',
-    dragHint: 'Arrastra las puntas amarillas para cortar. Las flechas mueven un cuadro, y un segundo con Shift.',
+    dragHint: 'Arrastra las puntas amarillas para cortar. Las flechas mueven un cuadro, y un segundo con Shift. Espacio reproduce, I empieza el fragmento en la línea blanca y O lo termina ahí.',
   },
   working: {
     title: 'Comprimiendo a {size}',

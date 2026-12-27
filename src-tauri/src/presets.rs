@@ -37,6 +37,28 @@ impl ClipPreset {
     }
 }
 
+/// Brings a list saved by an older version up to date. The window does the same to
+/// its own copy (`migratePresets` in `presets.ts`), but the installer writes the
+/// right-click menu before any window opens, straight from this file.
+///
+/// Adds the sizes that came after the file was written, and undoes the safety
+/// margin that used to be saved inside the number ("10 MB" as 9.75).
+fn up_to_date(stored: Vec<ClipPreset>) -> Vec<ClipPreset> {
+    let mut presets: Vec<ClipPreset> = stored.into_iter().map(ClipPreset::normalized).collect();
+    for builtin in default_presets() {
+        match presets.iter_mut().find(|preset| preset.id == builtin.id) {
+            Some(preset) => {
+                if (0.9..1.0).contains(&(preset.target_mi_b / builtin.target_mi_b)) {
+                    preset.target_mi_b = builtin.target_mi_b;
+                }
+            }
+            None => presets.push(builtin),
+        }
+    }
+    presets.sort_by(|a, b| a.target_mi_b.total_cmp(&b.target_mi_b));
+    presets
+}
+
 pub fn default_presets() -> Vec<ClipPreset> {
     [
         ("discord-free", "10 MB", 10.0, ""),
@@ -88,7 +110,7 @@ pub fn load_presets_from_path(path: PathBuf) -> Vec<ClipPreset> {
     if let Ok(content) = fs::read_to_string(path) {
         if let Ok(presets) = serde_json::from_str::<Vec<ClipPreset>>(&content) {
             if !presets.is_empty() {
-                return presets.into_iter().map(ClipPreset::normalized).collect();
+                return up_to_date(presets);
             }
         }
     }
@@ -141,5 +163,36 @@ mod tests {
             Some("discord-free")
         );
         assert_eq!(id(&[], ""), None);
+    }
+
+    /// The menu of the right mouse button is written from this list during the
+    /// installation, before the app is opened for the first time.
+    #[test]
+    fn a_list_from_an_old_version_gets_the_sizes_that_came_later() {
+        let load = |content: &str| up_to_date(serde_json::from_str(content).expect("the old list"));
+        let sizes = |presets: &[ClipPreset]| {
+            presets
+                .iter()
+                .map(|preset| preset.target_mi_b)
+                .collect::<Vec<_>>()
+        };
+
+        let old = load(
+            r#"[{"id":"discord-free","label":"10 MB","targetMiB":9.75,"visible":true,"description":"Discord Free","maxFps":30},
+                {"id":"discord-nitro","label":"50 MB","targetMiB":48,"visible":true,"description":"Nitro Basic"}]"#,
+        );
+        assert_eq!(sizes(&old), [10.0, 20.0, 50.0, 500.0]);
+        let main = main_preset(&old, "discord-free-20").map(|preset| preset.label.as_str());
+        assert_eq!(main, Some("20 MB"));
+
+        // What the person chose stays: a hidden size, one of their own, and another number.
+        let own = load(
+            r#"[{"id":"discord-free","label":"8 MB","targetMiB":8,"visible":true},
+                {"id":"discord-free-20","label":"20 MB","targetMiB":20,"visible":false},
+                {"id":"custom-1","label":"Group","targetMiB":100,"visible":true}]"#,
+        );
+        assert_eq!(sizes(&own), [8.0, 20.0, 50.0, 100.0, 500.0]);
+        assert!(!own[1].visible);
+        assert_eq!(own[3].label, "Group");
     }
 }

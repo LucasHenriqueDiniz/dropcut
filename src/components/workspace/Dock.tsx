@@ -128,6 +128,7 @@ export function WorkingDock({ run, onCancel }: { run: ExportRun; onCancel: () =>
           type="button"
           className="second"
           autoFocus
+          data-screen-start
           disabled={isCancelling}
           onClick={() => {
             setIsCancelling(true);
@@ -165,7 +166,7 @@ export function ReadyDock({ run, result, picture, onBack, onAnother }: EndProps 
   }, [copied]);
 
   return (
-    <footer ref={dock} className={`dock ready ${isOver ? 'over-target' : ''}`} tabIndex={-1} role="group" aria-label={title}>
+    <footer ref={dock} className={`dock ready ${isOver ? 'over-target' : ''}`} tabIndex={-1} data-screen-start role="group" aria-label={title}>
       <div className="card">{picture ? <img src={picture} alt="" draggable={false} /> : <i />}<b>{size}</b></div>
       <div className="said">
         <h2>{title}</h2>
@@ -194,7 +195,7 @@ export function FailedDock({ run, onBack, onRetry }: EndProps & { onRetry: () =>
   useEffect(() => dock.current?.focus(), []);
 
   return (
-    <footer ref={dock} className="dock ready failed" tabIndex={-1} role="group" aria-label={t('failed.title')}>
+    <footer ref={dock} className="dock ready failed" tabIndex={-1} data-screen-start role="group" aria-label={t('failed.title')}>
       <div className="said">
         <h2>{t('failed.title')}</h2>
         <p role="alert">{run.progress.error ? errorText(t, run.progress.error) : ''}</p>

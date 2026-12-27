@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatPreciseSeconds } from '../src/lib/format.ts';
-import { frameLength, timeAfterKey } from '../src/lib/timelineKeys.ts';
+import { frameLength, rangeAfterKey, timeAfterKey } from '../src/lib/timelineKeys.ts';
 
 const at = (value: number, extra: object = {}) => ({ value, min: 0, max: 20, frame: 1 / 60, ...extra });
 const close = (actual: number | null, expected: number) => assert.ok(actual !== null && Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
@@ -55,4 +55,19 @@ test('the time of a handle shows hundredths, and rounds without inventing a seco
   assert.equal(formatPreciseSeconds(12.4), '0:12.40');
   assert.equal(formatPreciseSeconds(59.999), '1:00.00');
   assert.equal(formatPreciseSeconds(725.05), '12:05.05');
+});
+
+test('I and O put the ends of the piece at the needle', () => {
+  const mark = (key: string, time: number, start = 5, end = 10) => rangeAfterKey(key, { time, start, end, duration: 20, minGap: 0.5 });
+  assert.deepEqual(mark('i', 7), { start: 7, end: 10 });
+  assert.deepEqual(mark('O', 7), { start: 5, end: 7 });
+  // Past the other end, or too close to it, the piece goes on to the edge of the video.
+  assert.deepEqual(mark('i', 12), { start: 12, end: 20 });
+  assert.deepEqual(mark('i', 9.8), { start: 9.8, end: 20 });
+  assert.deepEqual(mark('o', 3), { start: 0, end: 3 });
+  // Never shorter than what can be exported.
+  assert.deepEqual(mark('i', 20), { start: 19.5, end: 20 });
+  assert.deepEqual(mark('o', 0), { start: 0, end: 0.5 });
+  assert.equal(mark('p', 7), null);
+  assert.deepEqual(rangeAfterKey('i', { time: 0.1, start: 0, end: 0.3, duration: 0.3, minGap: 0.3 }), { start: 0, end: 0.3 });
 });

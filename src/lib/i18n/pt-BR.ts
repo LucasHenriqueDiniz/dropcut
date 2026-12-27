@@ -89,8 +89,10 @@ export const ptBR: TranslationSchema = {
     back: 'Voltar 5 segundos',
     forward: 'Avançar 5 segundos',
     range: '{start} a {end}',
+    openAria: '{name} está aberto',
+    pieceAria: 'O trecho inteiro',
     sharpUntil: '{height}p até aqui',
-    dragHint: 'Arraste as pontas amarelas para cortar. As setas andam um quadro, e um segundo com Shift.',
+    dragHint: 'Arraste as pontas amarelas para cortar. As setas andam um quadro, e um segundo com Shift. Espaço toca, I começa o trecho na linha branca e O termina ali.',
   },
   working: {
     title: 'Comprimindo para {size}',

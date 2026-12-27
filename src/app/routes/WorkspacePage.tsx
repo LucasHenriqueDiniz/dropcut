@@ -10,6 +10,7 @@ import { Home } from '../../components/workspace/Home';
 import { Stage } from '../../components/workspace/Stage';
 import { Track } from '../../components/workspace/Track';
 import { errorText, isRunning, toAppError } from '../../lib/exportProgress';
+import { focusScreen } from '../../lib/focus';
 import { formatBytes } from '../../lib/format';
 import { morph } from '../../lib/morph';
 import { isAcceptedVideoPath, unsupportedVideoMessage } from '../../lib/videoFiles';
@@ -73,6 +74,7 @@ export function WorkspacePage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const previewSeekRef = useRef({ time: 0, timer: 0 });
   const lastVolumeRef = useRef(1);
+  const noticeRef = useRef<HTMLDivElement>(null);
 
   const shown = presets.filter((item) => item.visible);
   const selected = shown.find((item) => item.id === preset) ?? shown[0] ?? presets[0];
@@ -156,8 +158,11 @@ export function WorkspacePage() {
 
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 4000);
-    return () => clearTimeout(timer);
+    // It waits for the keyboard to leave its button.
+    const timer = setInterval(() => {
+      if (!noticeRef.current?.contains(document.activeElement)) setNotice(null);
+    }, 4000);
+    return () => clearInterval(timer);
   }, [notice]);
 
   useEffect(() => () => window.clearTimeout(previewSeekRef.current.timer), []);
@@ -438,13 +443,14 @@ export function WorkspacePage() {
             format={format}
             keepAudio={keepAudio}
             lastOutput={lastOutput}
-            focusButton={cameBack}
+            focusButton={cameBack || state === 'cancelled'}
             onSize={handleSize}
             onFormat={setFormat}
             onKeepAudio={setKeepAudio}
             onCompress={() => void handleCompress()}
           >
             <Track
+              name={metadata.file_name}
               duration={metadata.duration_seconds}
               fps={metadata.fps}
               start={start}
@@ -453,8 +459,11 @@ export function WorkspacePage() {
               isPlaying={isPlaying}
               thumbnails={thumbnails}
               sharp={already || sharpSeconds === null ? null : { until: start + sharpSeconds, height: fullHeight }}
-              onStartChange={(value) => setStart(Math.min(value, Math.max(end - 0.5, 0)))}
-              onEndChange={(value) => setEnd(Math.max(Math.min(value, metadata.duration_seconds), start + 0.5))}
+              getTime={() => videoRef.current?.currentTime ?? currentTime}
+              onRangeChange={(nextStart, nextEnd) => {
+                setStart(nextStart);
+                setEnd(nextEnd);
+              }}
               onSeek={seekTo}
               onPreviewSeek={previewSeekTo}
               onPlayPause={togglePlay}
@@ -488,19 +497,21 @@ export function WorkspacePage() {
       {isDraggingFile && <div className="landing"><b>{t(metadata ? 'home.dropReplace' : 'home.drop')}</b></div>}
 
       {notice && (
-        <div role="alert" className="notice">
+        <div ref={noticeRef} role="alert" className="notice">
           <TriangleAlert size={20} />
           <p>{notice}</p>
-          <button type="button" onClick={() => setNotice(null)} aria-label={t('common.dismiss')}><X size={18} /></button>
+          <button type="button" onClick={() => { focusScreen(); setNotice(null); }} aria-label={t('common.dismiss')}><X size={18} /></button>
         </div>
       )}
 
-      <Modal open={question !== null} label={question && words ? t(`${question.kind}.title`, words) : ''} onClose={() => setQuestion(null)}>
+      <Modal open={question !== null} label={question && words ? t(`${question.kind}.title`, words) : ''} describedBy="question-why" onClose={() => setQuestion(null)}>
         {question && words && (
           <>
             <h2>{t(`${question.kind}.title`, words)}</h2>
-            <p>{t(`${question.kind}.body`, words)}</p>
-            <p>{t(`${question.kind}.hint`, words)}</p>
+            <div id="question-why">
+              <p>{t(`${question.kind}.body`, words)}</p>
+              <p>{t(`${question.kind}.hint`, words)}</p>
+            </div>
             <div className="row">
               <button type="button" className="second" onClick={() => setQuestion(null)}>{t('common.cancel')}</button>
               <button
