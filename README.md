@@ -4,7 +4,7 @@
 
 # DropCut
 
-**[Download for Windows](https://github.com/LucasHenriqueDiniz/dropcut/releases/latest/download/DropCut-setup.exe)** · [dropcut.pages.dev](https://dropcut.pages.dev)
+**[Download for Windows](https://github.com/LucasHenriqueDiniz/dropcut/releases/latest/download/DropCut-setup.exe)** · [dropcut.lucashdo.com](https://dropcut.lucashdo.com)
 
 Discord refused your video? Right-click the file, pick 20 MB, done. DropCut is a free app that cuts and compresses videos on your own PC.
 
